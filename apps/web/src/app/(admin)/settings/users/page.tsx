@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getWorkspaceUsers } from "./actions";
+import { getWorkspaceUsers, getWorkspaceRoles } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -13,7 +13,10 @@ import {
 import { UserActions } from "./user-actions";
 
 export default async function UsersPage() {
-  const users = await getWorkspaceUsers();
+  const [users, roles] = await Promise.all([
+    getWorkspaceUsers(),
+    getWorkspaceRoles(),
+  ]);
 
   return (
     <div>
@@ -67,6 +70,7 @@ export default async function UsersPage() {
                   <UserActions
                     userId={uw.userId}
                     currentRoleId={uw.role.id}
+                    roles={roles}
                   />
                 </TableCell>
               </TableRow>

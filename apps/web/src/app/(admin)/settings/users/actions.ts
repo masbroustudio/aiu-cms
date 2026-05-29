@@ -148,6 +148,10 @@ export async function disableUser(
     const { userId, workspaceId } = await getCurrentWorkspace();
     await requirePermission(userId, workspaceId, Permissions.USERS_MANAGE);
 
+    if (targetUserId === userId) {
+      return { error: "Cannot disable your own account" };
+    }
+
     await prisma.user.update({
       where: { id: targetUserId },
       data: { status: UserStatus.disabled },
@@ -176,6 +180,10 @@ export async function removeUser(
   try {
     const { userId, workspaceId } = await getCurrentWorkspace();
     await requirePermission(userId, workspaceId, Permissions.USERS_MANAGE);
+
+    if (targetUserId === userId) {
+      return { error: "Cannot remove yourself from workspace" };
+    }
 
     await prisma.userWorkspace.delete({
       where: {

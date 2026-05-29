@@ -19,11 +19,25 @@ export async function getSettings(): Promise<Record<string, unknown>> {
   return result;
 }
 
+const ALLOWED_SETTING_KEYS = new Set([
+  "site_name",
+  "tagline",
+  "description",
+  "brand_voice",
+  "glossary",
+  "default_ai_model",
+  "posts_per_page",
+]);
+
 export async function saveSetting(
   key: string,
   value: unknown
 ): Promise<{ success: boolean } | { error: string }> {
   try {
+    if (!ALLOWED_SETTING_KEYS.has(key)) {
+      return { error: `Invalid setting key: ${key}` };
+    }
+
     const { userId, workspaceId } = await getCurrentWorkspace();
     await requirePermission(userId, workspaceId, Permissions.SETTINGS_MANAGE);
 

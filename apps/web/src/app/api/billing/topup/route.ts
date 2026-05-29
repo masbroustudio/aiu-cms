@@ -5,6 +5,7 @@ import { createInvoice } from "@aiu/billing";
 import { prisma } from "@aiu/db";
 import { ulid } from "ulid";
 import { rateLimit } from "@/lib/rate-limit";
+import { topupSchema } from "@/lib/validations";
 
 export async function POST(request: Request) {
   try {
@@ -32,10 +33,15 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { packageId, amount } = body as {
-      packageId?: string;
-      amount?: number;
-    };
+    const parsed = topupSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    const { packageId, amount } = parsed.data;
 
     let credits: bigint;
     let priceAmount: number;

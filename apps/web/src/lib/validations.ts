@@ -27,5 +27,5 @@ export const signupSchema = z.object({
 
 export const topupSchema = z.object({
   packageId: z.string().uuid().optional(),
-  customAmount: z.number().min(10000).max(100000000).optional(),
+  amount: z.number().min(10000).max(100000000).optional(),
 });
