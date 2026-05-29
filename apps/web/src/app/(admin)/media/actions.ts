@@ -91,11 +91,10 @@ export async function uploadMedia(formData: FormData) {
 
     for (const variant of variants) {
       const lastDot = key.lastIndexOf(".");
-      const variantExt = variant.contentType === "image/png" ? "png" : "webp";
       const variantKey =
         lastDot > -1
-          ? `${key.substring(0, lastDot)}-${variant.suffix}.${variantExt}`
-          : `${key}-${variant.suffix}.${variantExt}`;
+          ? `${key.substring(0, lastDot)}-${variant.suffix}.webp`
+          : `${key}-${variant.suffix}.webp`;
 
       await uploadToS3(variant.buffer, variantKey, variant.contentType);
 
@@ -144,6 +143,21 @@ export async function deleteMedia(id: string) {
   });
   if (!media) throw new Error("Media not found");
 
+  // Delete variants from S3
+  if (media.variants && typeof media.variants === "object") {
+    const variants = media.variants as Record<string, { key?: string }>;
+    for (const variant of Object.values(variants)) {
+      if (variant?.key) {
+        try {
+          await deleteFromS3(variant.key);
+        } catch {
+          // Continue even if variant delete fails
+        }
+      }
+    }
+  }
+
+  // Delete original
   await deleteFromS3(media.storageKey);
   await prisma.media.delete({ where: { id } });
 

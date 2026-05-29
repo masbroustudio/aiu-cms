@@ -147,8 +147,8 @@ export async function POST(request: Request) {
           const user = await prisma.user.findUnique({ where: { id: payment.userId }, select: { email: true, name: true } });
           if (user?.email) {
             await queueEmail("receipt", user.email, {
-              name: user.name,
               amount: payment.amount.toString(),
+              currency: payment.currency,
               credits: payment.credits.toString(),
               date: new Date().toISOString(),
               reference: payment.externalId,

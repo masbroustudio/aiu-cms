@@ -8,7 +8,13 @@ let emailQueue: Queue | null = null;
 function getEmailQueue(): Queue {
   if (!emailQueue) {
     const connection = getRedisConnection();
-    emailQueue = new Queue(EMAIL_QUEUE, { connection });
+    emailQueue = new Queue(EMAIL_QUEUE, {
+      connection,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 5000 },
+      },
+    });
   }
   return emailQueue;
 }

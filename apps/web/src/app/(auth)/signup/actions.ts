@@ -126,7 +126,8 @@ export async function signupAction(formData: FormData) {
 
   // Queue welcome email
   try {
-    await queueEmail("welcome", email, { name, email });
+    const verifyUrl = `${process.env.APP_URL || "http://localhost:3000"}/dashboard`;
+    await queueEmail("welcome", email, { name, verifyUrl });
   } catch {
     // Don't block signup if email queue fails
   }

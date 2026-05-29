@@ -103,10 +103,11 @@ export async function inviteUser(
     try {
       const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
       const inviter = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+      const inviteUrl = `${process.env.APP_URL || "http://localhost:3000"}/login`;
       await queueEmail("invite", email, {
-        email,
-        workspaceName: workspace?.name || "Workspace",
         inviterName: inviter?.name || "Someone",
+        workspaceName: workspace?.name || "Workspace",
+        inviteUrl,
       });
     } catch {
       // Don't block invite if email queue fails

@@ -27,11 +27,11 @@ export async function forgotPasswordAction(formData: FormData) {
   });
 
   // Queue password reset email
-  const resetLink = `${process.env.APP_URL || "http://localhost:3000"}/reset-password?token=${token}`;
+  const resetUrl = `${process.env.APP_URL || "http://localhost:3000"}/reset-password?token=${token}`;
   try {
     await queueEmail("password-reset", email, {
       name: user.name,
-      resetLink,
+      resetUrl,
     });
   } catch {
     // Don't block if email queue fails

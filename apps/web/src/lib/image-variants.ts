@@ -25,8 +25,8 @@ export async function generateVariants(
 ): Promise<ImageVariant[]> {
   if (!isProcessableImage(mimeType)) return [];
 
-  const format = mimeType === "image/png" ? "png" : "webp";
-  const outputType = format === "png" ? "image/png" : "image/webp";
+  const format = "webp" as const;
+  const outputType = "image/webp";
 
   const variants: ImageVariant[] = [];
 

@@ -96,77 +96,103 @@ const nextAuth = NextAuth({
 
       // New user - create user, workspace, wallet, and grant in a transaction
       const name = user.name || email.split("@")[0] || "User";
-      const slug = slugify(name) || `workspace-${Date.now()}`;
+      const baseSlug = slugify(name) || `workspace-${Date.now()}`;
       const signupCredits = parseInt(
         process.env.SIGNUP_FREE_CREDITS || "50000",
         10
       );
 
-      const newUser = await prisma.$transaction(async (tx) => {
-        const createdUser = await tx.user.create({
-          data: { email: email as string, name },
-        });
+      let newUser;
+      let attempts = 0;
+      const maxAttempts = 3;
 
-        await tx.account.create({
-          data: {
-            userId: createdUser.id,
-            type: account.type,
-            provider: account.provider,
-            providerAccountId: account.providerAccountId,
-            refresh_token: account.refresh_token as string | undefined,
-            access_token: account.access_token as string | undefined,
-            expires_at: account.expires_at as number | undefined,
-            token_type: account.token_type as string | undefined,
-            scope: account.scope as string | undefined,
-            id_token: account.id_token as string | undefined,
-            session_state: account.session_state as string | undefined,
-          },
-        });
+      while (attempts < maxAttempts) {
+        const slug = attempts === 0 ? baseSlug : `${baseSlug}-${Date.now()}`;
+        attempts++;
 
-        const workspace = await tx.workspace.create({
-          data: {
-            name: `${name}'s Workspace`,
-            slug,
-          },
-        });
+        try {
+          newUser = await prisma.$transaction(async (tx) => {
+            const createdUser = await tx.user.create({
+              data: { email: email as string, name },
+            });
 
-        const ownerRole = await tx.role.create({
-          data: {
-            workspaceId: workspace.id,
-            name: "Owner",
-            permissions: ["*"],
-          },
-        });
+            await tx.account.create({
+              data: {
+                userId: createdUser.id,
+                type: account.type,
+                provider: account.provider,
+                providerAccountId: account.providerAccountId,
+                refresh_token: account.refresh_token as string | undefined,
+                access_token: account.access_token as string | undefined,
+                expires_at: account.expires_at as number | undefined,
+                token_type: account.token_type as string | undefined,
+                scope: account.scope as string | undefined,
+                id_token: account.id_token as string | undefined,
+                session_state: account.session_state as string | undefined,
+              },
+            });
 
-        await tx.userWorkspace.create({
-          data: {
-            userId: createdUser.id,
-            workspaceId: workspace.id,
-            roleId: ownerRole.id,
-          },
-        });
+            const workspace = await tx.workspace.create({
+              data: {
+                name: `${name}'s Workspace`,
+                slug,
+              },
+            });
 
-        const wallet = await tx.wallet.create({
-          data: {
-            workspaceId: workspace.id,
-            balance: BigInt(signupCredits),
-          },
-        });
+            const ownerRole = await tx.role.create({
+              data: {
+                workspaceId: workspace.id,
+                name: "Owner",
+                permissions: ["*"],
+              },
+            });
 
-        await tx.ledgerEntry.create({
-          data: {
-            walletId: wallet.id,
-            type: "grant",
-            amount: BigInt(signupCredits),
-            balanceAfter: BigInt(signupCredits),
-            reason: "signup_grant",
-            idempotencyKey: `signup_grant_${createdUser.id}`,
-          },
-        });
+            await tx.userWorkspace.create({
+              data: {
+                userId: createdUser.id,
+                workspaceId: workspace.id,
+                roleId: ownerRole.id,
+              },
+            });
 
-        return createdUser;
-      });
+            const wallet = await tx.wallet.create({
+              data: {
+                workspaceId: workspace.id,
+                balance: BigInt(signupCredits),
+              },
+            });
 
+            await tx.ledgerEntry.create({
+              data: {
+                walletId: wallet.id,
+                type: "grant",
+                amount: BigInt(signupCredits),
+                balanceAfter: BigInt(signupCredits),
+                reason: "signup_grant",
+                idempotencyKey: `signup_grant_${createdUser.id}`,
+              },
+            });
+
+            return createdUser;
+          });
+          break; // Transaction succeeded
+        } catch (txError: unknown) {
+          // If it's a unique constraint violation on slug, retry with a timestamp suffix
+          if (
+            txError instanceof Error &&
+            "code" in txError &&
+            (txError as { code: string }).code === "P2002"
+          ) {
+            if (attempts >= maxAttempts) {
+              return false;
+            }
+            continue;
+          }
+          throw txError;
+        }
+      }
+
+      if (!newUser) return false;
       user.id = newUser.id;
       return true;
     },
