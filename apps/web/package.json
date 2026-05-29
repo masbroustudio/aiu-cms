@@ -11,14 +11,18 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aiu/db": "workspace:*",
     "@aiu/ai": "workspace:*",
     "@aiu/billing": "workspace:*",
+    "@aiu/db": "workspace:*",
     "@aiu/ui": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.17.0",
     "next": "^15.3.2",
     "next-themes": "^0.4.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.6.0",
     "zod": "^3.24.4"
   },
   "devDependencies": {
