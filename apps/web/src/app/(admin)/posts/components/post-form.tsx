@@ -18,6 +18,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "./status-badge";
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog";
+import { TermSelector } from "@/components/taxonomy/term-selector";
 import {
   createPost,
   updatePost,
@@ -37,14 +38,24 @@ interface PostData {
   status: string;
   seo: { metaTitle?: string; metaDescription?: string; ogImage?: string } | null;
   featuredMediaId: string | null;
+  termIds?: string[];
+}
+
+interface TermData {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
 }
 
 interface PostFormProps {
   post?: PostData;
   type: "post" | "page";
+  categories?: TermData[];
+  tags?: TermData[];
 }
 
-export function PostForm({ post, type }: PostFormProps) {
+export function PostForm({ post, type, categories = [], tags = [] }: PostFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const editorRef = useRef<TiptapEditorHandle>(null);
@@ -73,6 +84,9 @@ export function PostForm({ post, type }: PostFormProps) {
 
   // Editor image picker state
   const [editorPickerOpen, setEditorPickerOpen] = useState(false);
+
+  // Term selection state
+  const [termIds, setTermIds] = useState<string[]>(post?.termIds || []);
 
   const { isSaving, lastSaved } = useAutosave({
     postId: post?.id || null,
@@ -116,6 +130,7 @@ export function PostForm({ post, type }: PostFormProps) {
           contentJson,
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
+          termIds,
         });
         if ("error" in result) {
           setError(result.error);
@@ -128,6 +143,7 @@ export function PostForm({ post, type }: PostFormProps) {
           contentJson,
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
+          termIds,
         });
         if ("error" in result) {
           setError(result.error);
@@ -150,6 +166,7 @@ export function PostForm({ post, type }: PostFormProps) {
           contentJson,
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
+          termIds,
         });
         if ("error" in updateResult) {
           setError(updateResult.error);
@@ -168,6 +185,7 @@ export function PostForm({ post, type }: PostFormProps) {
           contentJson,
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
+          termIds,
         });
         if ("error" in createResult) {
           setError(createResult.error);
@@ -371,6 +389,19 @@ export function PostForm({ post, type }: PostFormProps) {
             </AccordionContent>
           </AccordionItem>
         </Accordion>
+
+        {/* Categories & Tags */}
+        {(categories.length > 0 || tags.length > 0) && (
+          <div className="rounded-lg border p-4 space-y-2">
+            <span className="text-sm font-medium">Categories & Tags</span>
+            <TermSelector
+              categories={categories}
+              tags={tags}
+              selectedTermIds={termIds}
+              onTermsChange={setTermIds}
+            />
+          </div>
+        )}
 
         {/* Featured Image */}
         <div className="rounded-lg border p-4 space-y-2">

@@ -43,6 +43,7 @@ export async function createPost(data: {
   contentJson?: JSONContent;
   seo?: { metaTitle?: string; metaDescription?: string; ogImage?: string };
   featuredMediaId?: string;
+  termIds?: string[];
 }): Promise<{ id: string } | { error: string }> {
   try {
     const { userId, workspaceId } = await getCurrentWorkspace();
@@ -78,6 +79,14 @@ export async function createPost(data: {
       });
     }
 
+    // Sync term assignments
+    if (data.termIds && data.termIds.length > 0) {
+      await prisma.postTerm.createMany({
+        data: data.termIds.map((termId) => ({ postId: post.id, termId })),
+        skipDuplicates: true,
+      });
+    }
+
     revalidatePath("/posts");
     return { id: post.id };
   } catch (error) {
@@ -96,6 +105,7 @@ export async function updatePost(
     seo?: { metaTitle?: string; metaDescription?: string; ogImage?: string };
     featuredMediaId?: string | null;
     status?: PostStatus;
+    termIds?: string[];
   }
 ): Promise<{ success: boolean } | { error: string }> {
   try {
@@ -149,6 +159,19 @@ export async function updatePost(
           note: "manual",
         },
       });
+    }
+
+    // Sync term assignments if provided
+    if (data.termIds !== undefined) {
+      await prisma.postTerm.deleteMany({
+        where: { postId: id, termId: { notIn: data.termIds } },
+      });
+      if (data.termIds.length > 0) {
+        await prisma.postTerm.createMany({
+          data: data.termIds.map((termId) => ({ postId: id, termId })),
+          skipDuplicates: true,
+        });
+      }
     }
 
     revalidatePath("/posts");

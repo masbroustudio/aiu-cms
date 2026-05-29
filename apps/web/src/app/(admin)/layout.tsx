@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { LayoutDashboard, FileText, Image, Settings } from "lucide-react";
+import {
+  LayoutDashboard,
+  FileText,
+  Image,
+  Tags,
+  Menu,
+  MessageSquare,
+  Settings,
+} from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { auth } from "@/lib/auth";
 
@@ -7,6 +15,9 @@ const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/posts", label: "Posts", icon: FileText },
   { href: "/media", label: "Media", icon: Image },
+  { href: "/taxonomies", label: "Taxonomies", icon: Tags },
+  { href: "/menus", label: "Menus", icon: Menu },
+  { href: "/comments", label: "Comments", icon: MessageSquare },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
