@@ -11,6 +11,7 @@ import {
   Sparkles,
   Shield,
   Activity,
+  ArrowUpDown,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AdminAiWrapper } from "@/components/ai/admin-ai-wrapper";
@@ -28,6 +29,7 @@ const navItems = [
   { href: "/settings/ai", label: "AI", icon: Sparkles },
   { href: "/settings/ai-logs", label: "AI Logs", icon: Activity },
   { href: "/settings/audit-log", label: "Audit Log", icon: Shield },
+  { href: "/settings/import-export", label: "Import/Export", icon: ArrowUpDown },
 ];
 
 export default async function AdminLayout({
