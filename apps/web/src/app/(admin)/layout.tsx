@@ -10,6 +10,7 @@ import {
   Settings,
   Sparkles,
   Shield,
+  Activity,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AdminAiWrapper } from "@/components/ai/admin-ai-wrapper";
@@ -25,6 +26,7 @@ const navItems = [
   { href: "/billing", label: "Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/settings/ai", label: "AI", icon: Sparkles },
+  { href: "/settings/ai-logs", label: "AI Logs", icon: Activity },
   { href: "/settings/audit-log", label: "Audit Log", icon: Shield },
 ];
 

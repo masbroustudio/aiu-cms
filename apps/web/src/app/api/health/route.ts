@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@aiu/db";
 import Redis from "ioredis";
 
+const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
+
 export async function GET() {
   let dbStatus: "connected" | "error" = "error";
   let redisStatus: "connected" | "error" = "error";
@@ -37,6 +39,9 @@ export async function GET() {
   return NextResponse.json(
     {
       status: allOk ? "ok" : "error",
+      version: "0.1.0",
+      uptime: process.uptime(),
+      startedAt,
       db: dbStatus,
       redis: redisStatus,
       timestamp: new Date().toISOString(),
