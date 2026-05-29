@@ -15,6 +15,7 @@ import {
   Bell,
   LogOut,
   User,
+  Layers,
 } from "lucide-react";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getLocale } from "next-intl/server";
@@ -60,6 +61,11 @@ const navGroups = [
     label: "Platform",
     items: [
       { href: "/settings", label: "Settings", icon: Settings },
+      {
+        href: "/settings/content-types",
+        label: "Content Types",
+        icon: Layers,
+      },
       { href: "/settings/audit-log", label: "Audit Log", icon: Shield },
       {
         href: "/settings/import-export",

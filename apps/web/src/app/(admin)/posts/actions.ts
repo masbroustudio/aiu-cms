@@ -49,6 +49,7 @@ export async function createPost(data: {
   seo?: { metaTitle?: string; metaDescription?: string; ogImage?: string };
   featuredMediaId?: string;
   termIds?: string[];
+  customFields?: Record<string, unknown>;
 }): Promise<{ id: string } | { error: string }> {
   try {
     // Validate input
@@ -64,6 +65,11 @@ export async function createPost(data: {
     const postType = data.type === "page" ? PostType.page : PostType.post;
     const slug = await generateUniqueSlug(data.title, workspaceId, postType);
 
+    // Merge custom fields into contentJson if provided
+    const contentJson = data.customFields
+      ? { ...(data.contentJson || {}), customFields: data.customFields }
+      : data.contentJson;
+
     let post;
     try {
       post = await prisma.post.create({
@@ -74,7 +80,7 @@ export async function createPost(data: {
           title: data.title,
           slug,
           excerpt: data.excerpt || null,
-          contentJson: data.contentJson || undefined,
+          contentJson: contentJson || undefined,
           seo: data.seo || undefined,
           featuredMediaId: data.featuredMediaId || null,
           status: PostStatus.draft,
@@ -97,7 +103,7 @@ export async function createPost(data: {
             title: data.title,
             slug: retrySlug,
             excerpt: data.excerpt || null,
-            contentJson: data.contentJson || undefined,
+            contentJson: contentJson || undefined,
             seo: data.seo || undefined,
             featuredMediaId: data.featuredMediaId || null,
             status: PostStatus.draft,
@@ -109,12 +115,12 @@ export async function createPost(data: {
     }
 
     // Create initial revision if there is content
-    if (data.contentJson) {
+    if (contentJson) {
       await prisma.revision.create({
         data: {
           postId: post.id,
           editorId: userId,
-          contentJson: data.contentJson as object,
+          contentJson: contentJson as object,
           note: "initial",
         },
       });
@@ -156,6 +162,7 @@ export async function updatePost(
     featuredMediaId?: string | null;
     status?: PostStatus;
     termIds?: string[];
+    customFields?: Record<string, unknown>;
   }
 ): Promise<{ success: boolean } | { error: string }> {
   try {
@@ -183,13 +190,18 @@ export async function updatePost(
       }
     }
 
+    // Merge custom fields into contentJson if provided
+    const mergedContentJson = data.customFields && data.contentJson !== undefined
+      ? { ...(data.contentJson || {}), customFields: data.customFields }
+      : data.contentJson;
+
     await prisma.post.update({
       where: { id },
       data: {
         ...(data.title !== undefined && { title: data.title }),
         ...(slug !== undefined && { slug }),
         ...(data.excerpt !== undefined && { excerpt: data.excerpt }),
-        ...(data.contentJson !== undefined && { contentJson: data.contentJson as object }),
+        ...(mergedContentJson !== undefined && { contentJson: mergedContentJson as object }),
         ...(data.contentHtml !== undefined && { contentHtml: data.contentHtml }),
         ...(data.seo !== undefined && { seo: data.seo as object }),
         ...(data.featuredMediaId !== undefined && {
@@ -200,12 +212,12 @@ export async function updatePost(
     });
 
     // Create revision if content changed
-    if (data.contentJson) {
+    if (mergedContentJson) {
       await prisma.revision.create({
         data: {
           postId: id,
           editorId: userId,
-          contentJson: data.contentJson as object,
+          contentJson: mergedContentJson as object,
           note: "manual",
         },
       });

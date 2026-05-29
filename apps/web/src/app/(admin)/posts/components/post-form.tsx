@@ -19,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "./status-badge";
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog";
 import { TermSelector } from "@/components/taxonomy/term-selector";
+import { CustomFieldsForm } from "./custom-fields-form";
 import {
   createPost,
   updatePost,
@@ -28,6 +29,7 @@ import {
 import { slugify } from "@/lib/slugify";
 import { getMediaUrl } from "@/lib/s3";
 import Link from "next/link";
+import type { FieldDefinition } from "@/app/(admin)/settings/content-types/actions";
 
 interface PostData {
   id: string;
@@ -53,9 +55,14 @@ interface PostFormProps {
   type: "post" | "page";
   categories?: TermData[];
   tags?: TermData[];
+  contentType?: {
+    id: string;
+    name: string;
+    fields: FieldDefinition[];
+  };
 }
 
-export function PostForm({ post, type, categories = [], tags = [] }: PostFormProps) {
+export function PostForm({ post, type, categories = [], tags = [], contentType }: PostFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const editorRef = useRef<TiptapEditorHandle>(null);
@@ -88,6 +95,13 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
   // Term selection state
   const [termIds, setTermIds] = useState<string[]>(post?.termIds || []);
 
+  // Custom fields state
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>(() => {
+    if (post?.contentJson && typeof post.contentJson === "object" && "customFields" in (post.contentJson as object)) {
+      return ((post.contentJson as Record<string, unknown>).customFields as Record<string, unknown>) || {};
+    }
+    return {};
+  });
   const { isSaving, lastSaved } = useAutosave({
     postId: post?.id || null,
     contentJson,
@@ -119,6 +133,13 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
     };
   };
 
+  const getContentJsonWithCustomFields = () => {
+    if (contentType && Object.keys(customFields).length > 0) {
+      return { ...(contentJson || {}), customFields };
+    }
+    return contentJson;
+  };
+
   const handleSaveDraft = () => {
     setError(null);
     startTransition(async () => {
@@ -127,10 +148,11 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
           title,
           slug,
           excerpt: excerpt || undefined,
-          contentJson,
+          contentJson: getContentJsonWithCustomFields(),
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
           termIds,
+          customFields: contentType ? customFields : undefined,
         });
         if ("error" in result) {
           setError(result.error);
@@ -140,10 +162,11 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
           title,
           type,
           excerpt: excerpt || undefined,
-          contentJson,
+          contentJson: getContentJsonWithCustomFields(),
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
           termIds,
+          customFields: contentType ? customFields : undefined,
         });
         if ("error" in result) {
           setError(result.error);
@@ -163,10 +186,11 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
           title,
           slug,
           excerpt: excerpt || undefined,
-          contentJson,
+          contentJson: getContentJsonWithCustomFields(),
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
           termIds,
+          customFields: contentType ? customFields : undefined,
         });
         if ("error" in updateResult) {
           setError(updateResult.error);
@@ -182,10 +206,11 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
           title,
           type,
           excerpt: excerpt || undefined,
-          contentJson,
+          contentJson: getContentJsonWithCustomFields(),
           seo: getSeoData(),
           featuredMediaId: featuredMediaId || undefined,
           termIds,
+          customFields: contentType ? customFields : undefined,
         });
         if ("error" in createResult) {
           setError(createResult.error);
@@ -268,6 +293,16 @@ export function PostForm({ post, type, categories = [], tags = [] }: PostFormPro
             rows={3}
           />
         </div>
+
+        {contentType && contentType.fields.length > 0 && (
+          <div className="rounded-lg border p-4">
+            <CustomFieldsForm
+              fields={contentType.fields}
+              values={customFields}
+              onChange={setCustomFields}
+            />
+          </div>
+        )}
       </div>
 
       {/* Sidebar */}
