@@ -5,21 +5,49 @@ import { authConfig } from "@/lib/auth.config";
 
 const { auth } = NextAuth(authConfig);
 
+/**
+ * Public routes that do not require authentication.
+ * Everything NOT listed here requires a valid session.
+ */
+const PUBLIC_EXACT_PATHS = new Set(["/", "/login", "/signup"]);
+
+const PUBLIC_PREFIX_PATHS = [
+  "/blog",
+  "/api/health",
+  "/api/auth/",
+  "/api/webhooks/",
+];
+
+/**
+ * Checks whether the given pathname is a public route
+ * that should be accessible without authentication.
+ */
+export function isPublicRoute(pathname: string): boolean {
+  // Check exact matches
+  if (PUBLIC_EXACT_PATHS.has(pathname)) {
+    return true;
+  }
+
+  // Check prefix matches
+  for (const prefix of PUBLIC_PREFIX_PATHS) {
+    if (pathname === prefix || pathname.startsWith(prefix)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // Admin routes that require authentication
-  const isAdminRoute =
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/posts") ||
-    pathname.startsWith("/media") ||
-    pathname.startsWith("/taxonomies") ||
-    pathname.startsWith("/menus") ||
-    pathname.startsWith("/comments") ||
-    pathname.startsWith("/settings");
+  // Allow public routes without authentication
+  if (isPublicRoute(pathname)) {
+    return NextResponse.next();
+  }
 
-  // Protect admin routes - redirect to login if no session
-  if (isAdminRoute && !req.auth) {
+  // Everything else requires authentication
+  if (!req.auth) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
