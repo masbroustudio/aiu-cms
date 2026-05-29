@@ -73,7 +73,7 @@ export function MediaGrid({ items, page, totalPages }: MediaGridProps) {
               <div className="relative aspect-square bg-muted">
                 {item.mimeType.startsWith("image/") ? (
                   <img
-                    src={getMediaUrl(item.storageKey)}
+                    src={getMediaUrl(item.storageKey, "thumbnail")}
                     alt={item.altText || getFilenameFromKey(item.storageKey)}
                     className="h-full w-full object-cover"
                   />

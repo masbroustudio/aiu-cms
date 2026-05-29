@@ -7,6 +7,8 @@ import { uploadToS3, deleteFromS3 } from "@/lib/s3-upload";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 import { createAuditLog } from "@/lib/audit";
+import sharp from "sharp";
+import { isProcessableImage, generateVariants } from "@/lib/image-variants";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -72,13 +74,51 @@ export async function uploadMedia(formData: FormData) {
 
   await uploadToS3(buffer, key, file.type);
 
+  // Generate image variants and get original dimensions
+  let width: number | null = null;
+  let height: number | null = null;
+  let variantsData: Record<string, { key: string; width: number; height: number }> | null = null;
+
+  if (isProcessableImage(file.type)) {
+    // Get original image dimensions
+    const metadata = await sharp(buffer).metadata();
+    width = metadata.width ?? null;
+    height = metadata.height ?? null;
+
+    // Generate and upload variants
+    const variants = await generateVariants(buffer, file.type);
+    variantsData = {};
+
+    for (const variant of variants) {
+      const lastDot = key.lastIndexOf(".");
+      const variantExt = variant.contentType === "image/png" ? "png" : "webp";
+      const variantKey =
+        lastDot > -1
+          ? `${key.substring(0, lastDot)}-${variant.suffix}.${variantExt}`
+          : `${key}-${variant.suffix}.${variantExt}`;
+
+      await uploadToS3(variant.buffer, variantKey, variant.contentType);
+
+      const variantName =
+        variant.suffix === "thumb" ? "thumbnail" : variant.suffix;
+      variantsData[variantName] = {
+        key: variantKey,
+        width: variant.width,
+        height: variant.height,
+      };
+    }
+  }
+
   const media = await prisma.media.create({
     data: {
       workspaceId: ctx.workspaceId,
       storageKey: key,
       mimeType: file.type,
       sizeBytes: BigInt(file.size),
+      width,
+      height,
       altText: "",
+      variants: variantsData ?? undefined,
     },
   });
 

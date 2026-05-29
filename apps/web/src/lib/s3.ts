@@ -25,10 +25,21 @@ export function getS3Client(): S3Client {
   return s3Client;
 }
 
-export function getMediaUrl(storageKey: string): string {
+export function getMediaUrl(
+  storageKey: string,
+  variant?: "thumbnail" | "medium" | "large"
+): string {
+  let key = storageKey;
+  if (variant) {
+    const suffixMap = { thumbnail: "thumb", medium: "medium", large: "large" };
+    const lastDot = key.lastIndexOf(".");
+    if (lastDot > -1) {
+      key = `${key.substring(0, lastDot)}-${suffixMap[variant]}.webp`;
+    }
+  }
   const env = getEnv();
   if (env.S3_FORCE_PATH_STYLE === "true" && env.S3_ENDPOINT) {
-    return `${env.S3_ENDPOINT}/${env.S3_BUCKET}/${storageKey}`;
+    return `${env.S3_ENDPOINT}/${env.S3_BUCKET}/${key}`;
   }
-  return `https://${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com/${storageKey}`;
+  return `https://${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com/${key}`;
 }
