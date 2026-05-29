@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LayoutDashboard, FileText, Image, Settings } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { auth } from "@/lib/auth";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -9,11 +10,13 @@ const navItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await auth();
+
   return (
     <div className="flex h-screen overflow-hidden">
       {/* Sidebar */}
@@ -45,6 +48,11 @@ export default function AdminLayout({
             <span className="text-lg font-semibold">AIU CMS</span>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            {session?.user && (
+              <span className="text-sm text-muted-foreground">
+                {session.user.name || session.user.email}
+              </span>
+            )}
             <ThemeToggle />
             <div className="h-8 w-8 rounded-full bg-muted" aria-label="User avatar" />
           </div>
