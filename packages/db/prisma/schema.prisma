@@ -152,6 +152,7 @@ model User {
   comments       Comment[]
   aiRequests     AiRequest[]
   payments       Payment[]
+  notifications  Notification[]
 
   @@map("user")
 }
@@ -627,6 +628,7 @@ model Notification {
   createdAt   DateTime @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification")
 }

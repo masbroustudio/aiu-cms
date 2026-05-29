@@ -42,7 +42,16 @@ export function hasPermission(
   permissions: string[],
   required: string
 ): boolean {
-  return permissions.includes("*") || permissions.includes(required);
+  if (permissions.includes("*") || permissions.includes(required)) {
+    return true;
+  }
+  // Support domain wildcards like "post:*" matching "post:create"
+  for (const perm of permissions) {
+    if (perm.endsWith(":*") && required.startsWith(perm.slice(0, -1))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function requirePermission(

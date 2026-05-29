@@ -19,9 +19,14 @@ export async function GET() {
     const redisUrl = process.env.REDIS_URL;
     if (redisUrl) {
       const redis = new Redis(redisUrl, { lazyConnect: true, connectTimeout: 3000 });
-      await redis.ping();
-      await redis.quit();
-      redisStatus = "connected";
+      try {
+        await redis.ping();
+        redisStatus = "connected";
+      } catch {
+        redisStatus = "error";
+      } finally {
+        await redis.quit();
+      }
     }
   } catch {
     redisStatus = "error";

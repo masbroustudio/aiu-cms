@@ -1,7 +1,7 @@
 "use server";
 
 import { hash } from "@node-rs/argon2";
-import { prisma } from "@aiu/db";
+import { Prisma, prisma } from "@aiu/db";
 import { signIn } from "@/lib/auth";
 
 function slugify(text: string): string {
@@ -35,66 +35,89 @@ export async function signupAction(formData: FormData) {
 
   const passwordHash = await hash(password);
   const slug = slugify(name) || `workspace-${Date.now()}`;
-
-  // Check if slug is taken and append suffix if needed
-  const existingWorkspace = await prisma.workspace.findUnique({ where: { slug } });
-  const finalSlug = existingWorkspace ? `${slug}-${Date.now()}` : slug;
-
   const signupCredits = parseInt(process.env.SIGNUP_FREE_CREDITS || "50000", 10);
 
-  // Create user, workspace, role, UserWorkspace, wallet, and ledger entry
-  const user = await prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash,
-    },
-  });
+  // Wrap all creation in a transaction for atomicity.
+  // Retry with a suffix if the workspace slug collides (P2002 unique constraint).
+  let attempts = 0;
+  const maxAttempts = 3;
 
-  const workspace = await prisma.workspace.create({
-    data: {
-      name: `${name}'s Workspace`,
-      slug: finalSlug,
-    },
-  });
+  while (attempts < maxAttempts) {
+    const finalSlug = attempts === 0 ? slug : `${slug}-${Date.now()}`;
+    attempts++;
 
-  // Create or find owner role for the workspace
-  const ownerRole = await prisma.role.create({
-    data: {
-      workspaceId: workspace.id,
-      name: "Owner",
-      permissions: ["*"],
-    },
-  });
+    try {
+      await prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email,
+            name,
+            passwordHash,
+          },
+        });
 
-  // Link user to workspace with owner role
-  await prisma.userWorkspace.create({
-    data: {
-      userId: user.id,
-      workspaceId: workspace.id,
-      roleId: ownerRole.id,
-    },
-  });
+        const workspace = await tx.workspace.create({
+          data: {
+            name: `${name}'s Workspace`,
+            slug: finalSlug,
+          },
+        });
 
-  // Create wallet for workspace
-  const wallet = await prisma.wallet.create({
-    data: {
-      workspaceId: workspace.id,
-      balance: BigInt(signupCredits),
-    },
-  });
+        const ownerRole = await tx.role.create({
+          data: {
+            workspaceId: workspace.id,
+            name: "Owner",
+            permissions: ["*"],
+          },
+        });
 
-  // Create signup grant ledger entry
-  await prisma.ledgerEntry.create({
-    data: {
-      walletId: wallet.id,
-      type: "grant",
-      amount: BigInt(signupCredits),
-      balanceAfter: BigInt(signupCredits),
-      reason: "signup_grant",
-      idempotencyKey: `signup_grant_${user.id}`,
-    },
-  });
+        await tx.userWorkspace.create({
+          data: {
+            userId: user.id,
+            workspaceId: workspace.id,
+            roleId: ownerRole.id,
+          },
+        });
+
+        const wallet = await tx.wallet.create({
+          data: {
+            workspaceId: workspace.id,
+            balance: BigInt(signupCredits),
+          },
+        });
+
+        await tx.ledgerEntry.create({
+          data: {
+            walletId: wallet.id,
+            type: "grant",
+            amount: BigInt(signupCredits),
+            balanceAfter: BigInt(signupCredits),
+            reason: "signup_grant",
+            idempotencyKey: `signup_grant_${user.id}`,
+          },
+        });
+      });
+
+      // Transaction succeeded, break out of retry loop
+      break;
+    } catch (error: unknown) {
+      // If it's a unique constraint violation on slug, retry with a new suffix
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const target = error.meta?.target;
+        if (Array.isArray(target) && target.includes("slug")) {
+          if (attempts >= maxAttempts) {
+            return { error: "Could not create workspace. Please try a different name." };
+          }
+          continue;
+        }
+      }
+      // Re-throw any other error
+      throw error;
+    }
+  }
 
   // Sign in the user after creation
   await signIn("credentials", {
