@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@aiu/db";
 import { getMediaUrl } from "@/lib/s3";
+import { getPublicWorkspaceId } from "@/lib/public-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +10,11 @@ function stripHtml(html: string): string {
 }
 
 export default async function HomePage() {
+  const workspaceId = await getPublicWorkspaceId();
+
   const posts = await prisma.post.findMany({
     where: {
+      workspaceId,
       status: "published",
       type: "post",
     },

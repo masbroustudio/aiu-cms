@@ -5,11 +5,14 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { requirePermission, Permissions } from "@/lib/rbac";
 import { slugify } from "@/lib/slugify";
 import { contentToHtml } from "@/lib/editor-utils";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { revalidatePath } from "next/cache";
 
 // Use a permissive type for JSON content from the client
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type JSONContent = any;
+
+const MAX_AUTOSAVE_REVISIONS = 50;
 
 async function generateUniqueSlug(
   title: string,
@@ -52,20 +55,49 @@ export async function createPost(data: {
     const postType = data.type === "page" ? PostType.page : PostType.post;
     const slug = await generateUniqueSlug(data.title, workspaceId, postType);
 
-    const post = await prisma.post.create({
-      data: {
-        workspaceId,
-        authorId: userId,
-        type: postType,
-        title: data.title,
-        slug,
-        excerpt: data.excerpt || null,
-        contentJson: data.contentJson || undefined,
-        seo: data.seo || undefined,
-        featuredMediaId: data.featuredMediaId || null,
-        status: PostStatus.draft,
-      },
-    });
+    let post;
+    try {
+      post = await prisma.post.create({
+        data: {
+          workspaceId,
+          authorId: userId,
+          type: postType,
+          title: data.title,
+          slug,
+          excerpt: data.excerpt || null,
+          contentJson: data.contentJson || undefined,
+          seo: data.seo || undefined,
+          featuredMediaId: data.featuredMediaId || null,
+          status: PostStatus.draft,
+        },
+      });
+    } catch (err: unknown) {
+      // Handle unique constraint violation (race condition on slug)
+      if (
+        err &&
+        typeof err === "object" &&
+        "code" in err &&
+        err.code === "P2002"
+      ) {
+        const retrySlug = `${slug}-${Date.now().toString(36)}`;
+        post = await prisma.post.create({
+          data: {
+            workspaceId,
+            authorId: userId,
+            type: postType,
+            title: data.title,
+            slug: retrySlug,
+            excerpt: data.excerpt || null,
+            contentJson: data.contentJson || undefined,
+            seo: data.seo || undefined,
+            featuredMediaId: data.featuredMediaId || null,
+            status: PostStatus.draft,
+          },
+        });
+      } else {
+        throw err;
+      }
+    }
 
     // Create initial revision if there is content
     if (data.contentJson) {
@@ -191,9 +223,10 @@ export async function autosavePost(
 ): Promise<{ success: boolean } | { error: string }> {
   try {
     const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_EDIT);
 
     const post = await prisma.post.findFirst({
-      where: { id, workspaceId, authorId: userId },
+      where: { id, workspaceId },
     });
     if (!post) return { error: "Post not found" };
 
@@ -214,6 +247,9 @@ export async function autosavePost(
           note: "autosave",
         },
       });
+
+      // Prune old autosave revisions, keeping only the last N
+      await pruneAutosaveRevisions(id);
     }
 
     return { success: true };
@@ -235,7 +271,7 @@ export async function publishPost(
     if (!post) return { error: "Post not found" };
 
     const contentHtml = post.contentJson
-      ? contentToHtml(post.contentJson as JSONContent)
+      ? sanitizeHtml(contentToHtml(post.contentJson as JSONContent))
       : null;
 
     await prisma.post.update({
@@ -399,5 +435,27 @@ export async function restoreRevision(
     return { success: true };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Failed to restore revision" };
+  }
+}
+
+/**
+ * Prune old autosave revisions for a post, keeping only the last MAX_AUTOSAVE_REVISIONS.
+ * Manual and restore revisions are never deleted.
+ */
+async function pruneAutosaveRevisions(postId: string): Promise<void> {
+  const autosaveRevisions = await prisma.revision.findMany({
+    where: { postId, note: "autosave" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+
+  if (autosaveRevisions.length > MAX_AUTOSAVE_REVISIONS) {
+    const toDelete = autosaveRevisions
+      .slice(MAX_AUTOSAVE_REVISIONS)
+      .map((r) => r.id);
+
+    await prisma.revision.deleteMany({
+      where: { id: { in: toDelete } },
+    });
   }
 }

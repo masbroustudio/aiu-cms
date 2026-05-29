@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@aiu/db";
 import { getMediaUrl } from "@/lib/s3";
+import { getPublicWorkspaceId } from "@/lib/public-workspace";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { CommentSection } from "./comment-section";
 import type { Metadata } from "next";
 
@@ -16,8 +18,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  const workspaceId = await getPublicWorkspaceId();
   const post = await prisma.post.findFirst({
-    where: { slug, status: "published", type: "post" },
+    where: { slug, workspaceId, status: "published", type: "post" },
     include: { featuredMedia: { select: { storageKey: true } } },
   });
 
@@ -51,9 +54,10 @@ export default async function BlogPostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const workspaceId = await getPublicWorkspaceId();
 
   const post = await prisma.post.findFirst({
-    where: { slug, status: "published", type: "post" },
+    where: { slug, workspaceId, status: "published", type: "post" },
     include: {
       author: { select: { name: true } },
       featuredMedia: { select: { storageKey: true, altText: true } },
@@ -109,7 +113,7 @@ export default async function BlogPostPage({
       {/* Post content */}
       <div
         className="prose-content mb-8 max-w-none [&>blockquote]:border-l-4 [&>blockquote]:border-muted-foreground/30 [&>blockquote]:pl-4 [&>blockquote]:italic [&>h1]:mb-4 [&>h1]:mt-8 [&>h1]:text-3xl [&>h1]:font-bold [&>h2]:mb-3 [&>h2]:mt-6 [&>h2]:text-2xl [&>h2]:font-semibold [&>h3]:mb-2 [&>h3]:mt-4 [&>h3]:text-xl [&>h3]:font-semibold [&>img]:mx-auto [&>img]:rounded-lg [&>ol]:my-4 [&>ol]:list-decimal [&>ol]:pl-6 [&>p]:my-4 [&>p]:leading-relaxed [&>pre]:my-4 [&>pre]:overflow-x-auto [&>pre]:rounded-md [&>pre]:bg-muted [&>pre]:p-4 [&>ul]:my-4 [&>ul]:list-disc [&>ul]:pl-6"
-        dangerouslySetInnerHTML={{ __html: post.contentHtml || "" }}
+        dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.contentHtml || "") }}
       />
 
       {/* Tags */}

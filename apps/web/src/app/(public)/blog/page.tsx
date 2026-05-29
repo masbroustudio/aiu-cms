@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@aiu/db";
 import { getMediaUrl } from "@/lib/s3";
+import { getPublicWorkspaceId } from "@/lib/public-workspace";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +26,12 @@ export default async function BlogPage({
   const page = Math.max(1, parseInt(params.page || "1", 10));
   const skip = (page - 1) * POSTS_PER_PAGE;
 
+  const workspaceId = await getPublicWorkspaceId();
+
   const [posts, totalCount] = await Promise.all([
     prisma.post.findMany({
       where: {
+        workspaceId,
         status: "published",
         type: "post",
       },
@@ -50,6 +54,7 @@ export default async function BlogPage({
     }),
     prisma.post.count({
       where: {
+        workspaceId,
         status: "published",
         type: "post",
       },

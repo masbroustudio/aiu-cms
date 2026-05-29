@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@aiu/db";
 import { PublicMobileNav } from "@/components/public/mobile-nav";
+import { getPublicWorkspaceId } from "@/lib/public-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,9 @@ interface MenuItem {
   parentId: string | null;
 }
 
-async function getMenuByLocation(location: string) {
+async function getMenuByLocation(location: string, workspaceId: string) {
   const menu = await prisma.menu.findFirst({
-    where: { location },
+    where: { location, workspaceId },
     include: { items: { orderBy: { position: "asc" } } },
   });
   return menu;
@@ -38,8 +39,9 @@ export default async function PublicLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const headerMenu = await getMenuByLocation("header");
-  const footerMenu = await getMenuByLocation("footer");
+  const workspaceId = await getPublicWorkspaceId();
+  const headerMenu = await getMenuByLocation("header", workspaceId);
+  const footerMenu = await getMenuByLocation("footer", workspaceId);
 
   const headerItems = (headerMenu?.items ?? []) as MenuItem[];
   const footerItems = (footerMenu?.items ?? []) as MenuItem[];

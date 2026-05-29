@@ -7,6 +7,31 @@ import { uploadToS3, deleteFromS3 } from "@/lib/s3-upload";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+  "application/pdf",
+  "video/mp4",
+  "video/webm",
+]);
+
+const ALLOWED_EXTENSIONS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+  "svg",
+  "pdf",
+  "mp4",
+  "webm",
+]);
+
 export async function uploadMedia(formData: FormData) {
   const ctx = await getCurrentWorkspace();
   await requirePermission(ctx.userId, ctx.workspaceId, "media:upload");
@@ -14,8 +39,33 @@ export async function uploadMedia(formData: FormData) {
   const file = formData.get("file") as File;
   if (!file) throw new Error("No file provided");
 
+  // Validate file size
+  if (file.size > MAX_FILE_SIZE) {
+    throw new Error("File too large. Maximum size is 10MB.");
+  }
+
+  // Validate extension
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!ALLOWED_EXTENSIONS.has(ext)) {
+    throw new Error(
+      `File type not allowed. Allowed extensions: ${[...ALLOWED_EXTENSIONS].join(", ")}`
+    );
+  }
+
+  // Validate MIME type
+  if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    throw new Error(
+      `MIME type not allowed. Allowed types: ${[...ALLOWED_MIME_TYPES].join(", ")}`
+    );
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer());
-  const ext = file.name.split(".").pop() || "";
+
+  // Double-check size from actual buffer
+  if (buffer.length > MAX_FILE_SIZE) {
+    throw new Error("File too large. Maximum size is 10MB.");
+  }
+
   const now = new Date();
   const key = `media/${ctx.workspaceId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${randomUUID()}.${ext}`;
 
@@ -52,6 +102,12 @@ export async function deleteMedia(id: string) {
 
 export async function updateMediaAltText(id: string, altText: string) {
   const ctx = await getCurrentWorkspace();
+  await requirePermission(ctx.userId, ctx.workspaceId, "media:upload");
+
+  const media = await prisma.media.findFirst({
+    where: { id, workspaceId: ctx.workspaceId },
+  });
+  if (!media) throw new Error("Media not found");
 
   await prisma.media.update({
     where: { id },
