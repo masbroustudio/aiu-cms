@@ -8,20 +8,18 @@ const { auth } = NextAuth(authConfig);
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // Allow public routes without auth
-  const isPublicRoute =
-    pathname === "/" ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/signup") ||
-    pathname.startsWith("/api/health") ||
-    pathname.startsWith("/api/auth/");
-
-  if (isPublicRoute) {
-    return NextResponse.next();
-  }
+  // Admin routes that require authentication
+  const isAdminRoute =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/posts") ||
+    pathname.startsWith("/media") ||
+    pathname.startsWith("/taxonomies") ||
+    pathname.startsWith("/menus") ||
+    pathname.startsWith("/comments") ||
+    pathname.startsWith("/settings");
 
   // Protect admin routes - redirect to login if no session
-  if (!req.auth) {
+  if (isAdminRoute && !req.auth) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
