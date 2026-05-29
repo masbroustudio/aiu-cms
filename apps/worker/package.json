@@ -1,0 +1,21 @@
+{
+  "name": "@aiu/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aiu/queue": "workspace:*",
+    "@aiu/db": "workspace:*",
+    "bullmq": "^5.0.0",
+    "ioredis": "5.10.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "@types/node": "^22.15.17",
+    "tsx": "^4.19.4"
+  }
+}

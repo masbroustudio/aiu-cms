@@ -10,7 +10,8 @@
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @aiu/db prisma migrate dev",
     "db:seed": "pnpm --filter @aiu/db run seed",
-    "db:studio": "pnpm --filter @aiu/db prisma studio"
+    "db:studio": "pnpm --filter @aiu/db prisma studio",
+    "worker": "pnpm --filter @aiu/worker start"
   },
   "engines": {
     "node": ">=20",
