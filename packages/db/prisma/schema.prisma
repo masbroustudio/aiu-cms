@@ -130,6 +130,7 @@ model Workspace {
   webhookEvents  WebhookEvent[]
   notifications  Notification[]
   taxonomies     Taxonomy[]
+  contentTypes   ContentType[]
 
   @@map("workspace")
 }
@@ -153,6 +154,8 @@ model User {
   aiRequests     AiRequest[]
   payments       Payment[]
   notifications  Notification[]
+  passwordResetTokens PasswordResetToken[]
+  accounts       Account[]
 
   @@map("user")
 }
@@ -631,4 +634,61 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 6: Auth & OAuth
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_token")
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("account")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 7: Content Types
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ContentType {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  slug        String
+  description String?
+  fields      Json
+  icon        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, slug])
+  @@map("content_type")
 }

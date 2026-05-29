@@ -16,3 +16,9 @@ export function createScheduledPublishQueue(connection: IORedis): Queue {
 export function createReconciliationQueue(connection: IORedis): Queue {
   return new Queue(RECONCILIATION_QUEUE, { connection });
 }
+
+export const EMAIL_QUEUE = "email";
+
+export function createEmailQueue(connection: IORedis): Queue {
+  return new Queue(EMAIL_QUEUE, { connection });
+}

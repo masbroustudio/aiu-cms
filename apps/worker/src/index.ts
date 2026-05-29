@@ -5,9 +5,11 @@ import {
   createReconciliationQueue,
   SCHEDULED_PUBLISH_QUEUE,
   RECONCILIATION_QUEUE,
+  EMAIL_QUEUE,
 } from "@aiu/queue";
 import { processScheduledPublish } from "./jobs/scheduled-publish.js";
 import { processReconciliation } from "./jobs/reconciliation.js";
+import { processSendEmail } from "./jobs/send-email.js";
 
 const connection = getRedisConnection();
 
@@ -23,6 +25,8 @@ const reconciliationWorker = new Worker(
   processReconciliation,
   { connection }
 );
+
+const emailWorker = new Worker(EMAIL_QUEUE, processSendEmail, { connection });
 
 // Register repeatable jobs
 async function registerRepeatableJobs() {
@@ -51,6 +55,7 @@ async function shutdown() {
   console.log("[worker] Shutting down...");
   await scheduledPublishWorker.close();
   await reconciliationWorker.close();
+  await emailWorker.close();
   await connection.quit();
   console.log("[worker] Shutdown complete");
   process.exit(0);
@@ -64,7 +69,7 @@ registerRepeatableJobs()
   .then(() => {
     console.log("[worker] Started successfully");
     console.log(
-      `[worker] Listening on queues: ${SCHEDULED_PUBLISH_QUEUE}, ${RECONCILIATION_QUEUE}`
+      `[worker] Listening on queues: ${SCHEDULED_PUBLISH_QUEUE}, ${RECONCILIATION_QUEUE}, ${EMAIL_QUEUE}`
     );
   })
   .catch((err) => {

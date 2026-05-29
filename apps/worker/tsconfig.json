@@ -7,9 +7,11 @@
     "strict": true,
     "skipLibCheck": true,
     "outDir": "dist",
+    "jsx": "react-jsx",
     "paths": {
       "@aiu/queue": ["../../packages/queue/src"],
-      "@aiu/db": ["../../packages/db/src"]
+      "@aiu/db": ["../../packages/db/src"],
+      "@aiu/email": ["../../packages/email/src"]
     }
   },
   "include": ["src"]
