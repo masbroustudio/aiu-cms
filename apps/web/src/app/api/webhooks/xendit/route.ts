@@ -16,25 +16,43 @@ export async function POST(request: Request) {
     const body = (await request.json()) as XenditWebhookPayload;
     const bodyJson = JSON.parse(JSON.stringify(body));
 
-    // Idempotency check
-    const existingEvent = await prisma.webhookEvent.findUnique({
-      where: { externalId: body.external_id },
-    });
-
-    if (existingEvent && existingEvent.status === "processed") {
-      return NextResponse.json({ received: true }, { status: 200 });
+    // Atomic idempotency: try to create the webhook event, catch unique constraint violation
+    let webhookEvent;
+    try {
+      webhookEvent = await prisma.webhookEvent.create({
+        data: {
+          source: "xendit",
+          eventType: body.status,
+          externalId: body.external_id,
+          payload: bodyJson,
+          status: "received",
+        },
+      });
+    } catch (error: unknown) {
+      // P2002 = unique constraint violation (duplicate event)
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        (error as { code: string }).code === "P2002"
+      ) {
+        // Event already exists - check if it was processed
+        const existingEvent = await prisma.webhookEvent.findUnique({
+          where: { externalId: body.external_id },
+        });
+        if (existingEvent && existingEvent.status === "processed") {
+          return NextResponse.json({ received: true }, { status: 200 });
+        }
+        // Event exists but not processed - re-attempt processing below
+        if (existingEvent) {
+          webhookEvent = existingEvent;
+        } else {
+          return NextResponse.json({ received: true }, { status: 200 });
+        }
+      } else {
+        // Unexpected database error - return 500 so Xendit retries
+        throw error;
+      }
     }
-
-    // Insert webhook event
-    const webhookEvent = await prisma.webhookEvent.create({
-      data: {
-        source: "xendit",
-        eventType: body.status,
-        externalId: body.external_id,
-        payload: bodyJson,
-        status: "received",
-      },
-    });
 
     const mappedStatus = mapXenditStatus(body.status);
 
@@ -107,13 +125,22 @@ export async function POST(request: Request) {
             },
           });
         });
-      }
 
-      // Mark webhook event as processed
-      await prisma.webhookEvent.update({
-        where: { id: webhookEvent.id },
-        data: { status: "processed", processedAt: new Date() },
-      });
+        // Mark webhook event as processed
+        await prisma.webhookEvent.update({
+          where: { id: webhookEvent.id },
+          data: { status: "processed", processedAt: new Date() },
+        });
+      } else {
+        // Payment not found for a paid webhook - mark as failed to avoid silent loss
+        console.warn(
+          `Webhook paid event received but no matching payment found: external_id=${body.external_id}, xendit_id=${body.id}`
+        );
+        await prisma.webhookEvent.update({
+          where: { id: webhookEvent.id },
+          data: { status: "failed", processedAt: new Date() },
+        });
+      }
     } else if (mappedStatus === "expired" || mappedStatus === "failed") {
       // Update payment status
       await prisma.payment.updateMany({
@@ -139,6 +166,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true }, { status: 200 });
   } catch (error) {
     console.error("Webhook error:", error);
-    return NextResponse.json({ received: true }, { status: 200 });
+    // Return 500 for unexpected errors so Xendit retries
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
 }

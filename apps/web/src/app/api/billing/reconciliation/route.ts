@@ -45,6 +45,14 @@ export async function POST() {
 
     const mismatch = wallet.balance !== computedBalance;
 
+    // Correct wallet balance if mismatch detected
+    if (mismatch) {
+      await prisma.wallet.update({
+        where: { id: wallet.id },
+        data: { balance: computedBalance },
+      });
+    }
+
     // Find paid payments without corresponding ledger entry
     const paidPayments = await prisma.payment.findMany({
       where: {

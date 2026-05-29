@@ -28,6 +28,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const MAX_GRANT_AMOUNT = 100_000_000;
+    if (amount > MAX_GRANT_AMOUNT) {
+      return NextResponse.json(
+        { error: "Grant amount exceeds maximum allowed (100,000,000)" },
+        { status: 400 }
+      );
+    }
+
     if (!reason) {
       return NextResponse.json(
         { error: "Reason is required" },

@@ -1,11 +1,11 @@
+import { timingSafeEqual } from "crypto";
 import type { PaymentStatus } from "@aiu/db";
 
 export function verifyCallbackToken(headerToken: string): boolean {
   const expectedToken = process.env.XENDIT_CALLBACK_TOKEN;
-  if (!expectedToken) {
-    throw new Error("XENDIT_CALLBACK_TOKEN environment variable is not set");
-  }
-  return headerToken === expectedToken;
+  if (!expectedToken || !headerToken) return false;
+  if (headerToken.length !== expectedToken.length) return false;
+  return timingSafeEqual(Buffer.from(headerToken), Buffer.from(expectedToken));
 }
 
 export function mapXenditStatus(xenditStatus: string): PaymentStatus {

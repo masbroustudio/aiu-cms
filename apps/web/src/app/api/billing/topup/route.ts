@@ -50,7 +50,7 @@ export async function POST(request: Request) {
         );
       }
 
-      credits = BigInt(amount);
+      credits = BigInt(amount) * 10n;
       priceAmount = amount;
     } else {
       return NextResponse.json(
