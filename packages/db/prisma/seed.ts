@@ -127,7 +127,22 @@ async function main() {
   })
   console.log('  Created signup grant ledger entry')
 
-  // 7. Seed AI providers
+  // 7. Seed token packages
+  const tokenPackages = [
+    { name: 'Starter', credits: 500000n, priceAmount: 50000, currency: 'IDR' },
+    { name: 'Pro', credits: 3000000n, priceAmount: 250000, currency: 'IDR' },
+    { name: 'Scale', credits: 15000000n, priceAmount: 1000000, currency: 'IDR' },
+  ]
+  for (const pkg of tokenPackages) {
+    await prisma.tokenPackage.upsert({
+      where: { id: `seed-pkg-${pkg.name.toLowerCase()}` },
+      update: { credits: pkg.credits, priceAmount: pkg.priceAmount },
+      create: { id: `seed-pkg-${pkg.name.toLowerCase()}`, ...pkg, active: true },
+    })
+  }
+  console.log('  Seeded token packages:', tokenPackages.map((p) => p.name).join(', '))
+
+  // 8. Seed AI providers
   const providers = [
     {
       key: 'gemini' as const,
@@ -172,7 +187,7 @@ async function main() {
   }
   console.log('  Seeded AI providers:', Object.keys(providerRecords).join(', '))
 
-  // 8. Seed sample AI models
+  // 9. Seed sample AI models
   const models = [
     {
       providerId: providerRecords['gemini']!,
@@ -222,7 +237,7 @@ async function main() {
   }
   console.log('  Seeded AI models:', models.map((m) => m.modelName).join(', '))
 
-  // 9. Seed skills
+  // 10. Seed skills
   const skillDefinitions = [
     {
       key: 'rewrite_seo',
