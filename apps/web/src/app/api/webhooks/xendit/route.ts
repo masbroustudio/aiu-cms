@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyCallbackToken, mapXenditStatus } from "@aiu/billing";
 import type { XenditWebhookPayload } from "@aiu/billing";
 import { prisma } from "@aiu/db";
+import { createNotification } from "@/lib/notifications";
 
 export async function POST(request: Request) {
   try {
@@ -124,6 +125,20 @@ export async function POST(request: Request) {
               },
             },
           });
+        });
+
+        // 6. Create notification for payment success
+        await createNotification({
+          workspaceId: payment.workspaceId,
+          userId: payment.userId,
+          type: "payment_success",
+          title: "Payment successful",
+          body: `Your payment of ${payment.amount} has been processed. ${payment.credits} credits have been added to your wallet.`,
+          metadata: {
+            paymentId: payment.id,
+            amount: payment.amount.toString(),
+            credits: payment.credits.toString(),
+          },
         });
 
         // Mark webhook event as processed

@@ -12,9 +12,11 @@ import {
   Shield,
   Activity,
   ArrowUpDown,
+  Bell,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AdminAiWrapper } from "@/components/ai/admin-ai-wrapper";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { auth } from "@/lib/auth";
 
 const navItems = [
@@ -30,6 +32,7 @@ const navItems = [
   { href: "/settings/ai-logs", label: "AI Logs", icon: Activity },
   { href: "/settings/audit-log", label: "Audit Log", icon: Shield },
   { href: "/settings/import-export", label: "Import/Export", icon: ArrowUpDown },
+  { href: "/notifications", label: "Notifications", icon: Bell },
 ];
 
 export default async function AdminLayout({
@@ -75,6 +78,7 @@ export default async function AdminLayout({
                 {session.user.name || session.user.email}
               </span>
             )}
+            <NotificationBell />
             <AdminAiWrapper />
             <ThemeToggle />
             <div className="h-8 w-8 rounded-full bg-muted" aria-label="User avatar" />
