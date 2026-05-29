@@ -200,6 +200,9 @@ importers:
       '@ai-sdk/openai':
         specifier: ^1.3.0
         version: 1.3.24(zod@3.25.76)
+      '@aiu/billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aiu/db':
         specifier: workspace:*
         version: link:../db

@@ -203,7 +203,7 @@ export async function executeSkill(params: SkillInput) {
     );
 
     // Debit wallet
-    const debitResult = await debitWallet(workspaceId, totalCredits, aiRequest.id);
+    const debitResult = await debitWallet(workspaceId, totalCredits, aiRequest.id, userId);
 
     // Update AI request with actual usage
     await prisma.aiRequest.update({

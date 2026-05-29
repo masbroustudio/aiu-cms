@@ -1,4 +1,5 @@
 import { prisma } from "@aiu/db";
+import { checkMonthlyCap, checkLowBalance } from "@aiu/billing";
 import type { BalanceCheckResult, CreditCalculation, DebitResult } from "./types";
 import { estimateTokens } from "./token-estimator";
 
@@ -54,9 +55,16 @@ export function calculateCredits(
 export async function debitWallet(
   workspaceId: string,
   credits: bigint,
-  aiRequestId: string
+  aiRequestId: string,
+  userId: string
 ): Promise<DebitResult> {
-  return prisma.$transaction(async (tx) => {
+  // Check monthly cap before debiting
+  const capCheck = await checkMonthlyCap(workspaceId, credits);
+  if (!capCheck.allowed) {
+    throw new Error("Monthly credit cap exceeded");
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
     const wallet = await tx.wallet.findUnique({
       where: { workspaceId },
     });
@@ -97,6 +105,13 @@ export async function debitWallet(
       balanceAfter: newBalance,
     };
   });
+
+  // Check low balance after debit (non-blocking)
+  checkLowBalance(workspaceId, userId, result.balanceAfter).catch(() => {
+    // Silently ignore notification errors
+  });
+
+  return result;
 }
 
 /**
