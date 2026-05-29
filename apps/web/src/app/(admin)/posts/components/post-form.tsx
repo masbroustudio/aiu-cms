@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { JSONContent } from "@tiptap/core";
-import { TiptapEditor } from "@/components/editor/tiptap-editor";
+import { TiptapEditor, type TiptapEditorHandle } from "@/components/editor/tiptap-editor";
 import { useAutosave } from "@/components/editor/use-autosave";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/accordion";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "./status-badge";
+import { MediaPickerDialog } from "@/components/media/media-picker-dialog";
 import {
   createPost,
   updatePost,
@@ -24,6 +25,7 @@ import {
   schedulePost,
 } from "../actions";
 import { slugify } from "@/lib/slugify";
+import { getMediaUrl } from "@/lib/s3";
 import Link from "next/link";
 
 interface PostData {
@@ -45,6 +47,7 @@ interface PostFormProps {
 export function PostForm({ post, type }: PostFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const editorRef = useRef<TiptapEditorHandle>(null);
 
   const [title, setTitle] = useState(post?.title || "");
   const [slug, setSlug] = useState(post?.slug || "");
@@ -60,6 +63,16 @@ export function PostForm({ post, type }: PostFormProps) {
   const [seoOgImage, setSeoOgImage] = useState(post?.seo?.ogImage || "");
   const [scheduledDate, setScheduledDate] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // Featured image state
+  const [featuredMediaId, setFeaturedMediaId] = useState<string | null>(
+    post?.featuredMediaId || null
+  );
+  const [featuredMediaUrl, setFeaturedMediaUrl] = useState<string | null>(null);
+  const [featuredPickerOpen, setFeaturedPickerOpen] = useState(false);
+
+  // Editor image picker state
+  const [editorPickerOpen, setEditorPickerOpen] = useState(false);
 
   const { isSaving, lastSaved } = useAutosave({
     postId: post?.id || null,
@@ -102,6 +115,7 @@ export function PostForm({ post, type }: PostFormProps) {
           excerpt: excerpt || undefined,
           contentJson,
           seo: getSeoData(),
+          featuredMediaId: featuredMediaId || undefined,
         });
         if ("error" in result) {
           setError(result.error);
@@ -113,6 +127,7 @@ export function PostForm({ post, type }: PostFormProps) {
           excerpt: excerpt || undefined,
           contentJson,
           seo: getSeoData(),
+          featuredMediaId: featuredMediaId || undefined,
         });
         if ("error" in result) {
           setError(result.error);
@@ -134,6 +149,7 @@ export function PostForm({ post, type }: PostFormProps) {
           excerpt: excerpt || undefined,
           contentJson,
           seo: getSeoData(),
+          featuredMediaId: featuredMediaId || undefined,
         });
         if ("error" in updateResult) {
           setError(updateResult.error);
@@ -151,6 +167,7 @@ export function PostForm({ post, type }: PostFormProps) {
           excerpt: excerpt || undefined,
           contentJson,
           seo: getSeoData(),
+          featuredMediaId: featuredMediaId || undefined,
         });
         if ("error" in createResult) {
           setError(createResult.error);
@@ -177,6 +194,23 @@ export function PostForm({ post, type }: PostFormProps) {
     });
   };
 
+  const handleFeaturedImageSelect = (media: {
+    id: string;
+    storageKey: string;
+    url: string;
+  }) => {
+    setFeaturedMediaId(media.id);
+    setFeaturedMediaUrl(media.url);
+  };
+
+  const handleEditorImageSelect = (media: {
+    id: string;
+    storageKey: string;
+    url: string;
+  }) => {
+    editorRef.current?.insertImage(media.url);
+  };
+
   return (
     <div className="flex flex-col gap-6 lg:flex-row">
       {/* Main content area */}
@@ -199,9 +233,11 @@ export function PostForm({ post, type }: PostFormProps) {
         </div>
 
         <TiptapEditor
+          ref={editorRef}
           content={contentJson}
           onChange={(json) => handleEditorChange(json)}
           editable={true}
+          onImageInsert={() => setEditorPickerOpen(true)}
         />
 
         <div className="space-y-2">
@@ -336,17 +372,65 @@ export function PostForm({ post, type }: PostFormProps) {
           </AccordionItem>
         </Accordion>
 
-        {/* Featured Image (placeholder) */}
+        {/* Featured Image */}
         <div className="rounded-lg border p-4 space-y-2">
           <span className="text-sm font-medium">Featured Image</span>
-          <div className="rounded border border-dashed p-4 text-center text-sm text-muted-foreground">
-            <p>No image selected</p>
-            <Button variant="outline" size="sm" className="mt-2" disabled>
-              Select Image
-            </Button>
-          </div>
+          {featuredMediaId && featuredMediaUrl ? (
+            <div className="space-y-2">
+              <div className="relative aspect-video overflow-hidden rounded border bg-muted">
+                <img
+                  src={featuredMediaUrl}
+                  alt="Featured"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFeaturedPickerOpen(true)}
+                >
+                  Change
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setFeaturedMediaId(null);
+                    setFeaturedMediaUrl(null);
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded border border-dashed p-4 text-center text-sm text-muted-foreground">
+              <p>No image selected</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => setFeaturedPickerOpen(true)}
+              >
+                Select Image
+              </Button>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Media Picker Dialogs */}
+      <MediaPickerDialog
+        open={featuredPickerOpen}
+        onOpenChange={setFeaturedPickerOpen}
+        onSelect={handleFeaturedImageSelect}
+      />
+      <MediaPickerDialog
+        open={editorPickerOpen}
+        onOpenChange={setEditorPickerOpen}
+        onSelect={handleEditorImageSelect}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   Code,
   Minus,
   Link,
+  Image,
   Table,
   Undo,
   Redo,
@@ -25,9 +26,10 @@ import { cn } from "@/lib/utils";
 
 interface EditorToolbarProps {
   editor: Editor | null;
+  onImageInsert?: () => void;
 }
 
-export function EditorToolbar({ editor }: EditorToolbarProps) {
+export function EditorToolbar({ editor, onImageInsert }: EditorToolbarProps) {
   if (!editor) return null;
 
   const addLink = () => {
@@ -152,6 +154,13 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
         title="Link"
       >
         <Link className="h-4 w-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => onImageInsert?.()}
+        active={false}
+        title="Image"
+      >
+        <Image className="h-4 w-4" />
       </ToolbarButton>
       <ToolbarButton onClick={insertTable} active={false} title="Table">
         <Table className="h-4 w-4" />
