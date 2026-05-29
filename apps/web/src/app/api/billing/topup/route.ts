@@ -4,6 +4,7 @@ import { hasPermission, Permissions } from "@/lib/rbac";
 import { createInvoice } from "@aiu/billing";
 import { prisma } from "@aiu/db";
 import { ulid } from "ulid";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
@@ -13,6 +14,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Forbidden: billing:topup permission required" },
         { status: 403 }
+      );
+    }
+
+    // Rate limit: 5 requests per minute per user
+    const rateLimitResult = await rateLimit(`topup:${ctx.userId}`, 5, 60000);
+    if (!rateLimitResult.success) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(Math.ceil((rateLimitResult.resetAt - Date.now()) / 1000)),
+          },
+        }
       );
     }
 

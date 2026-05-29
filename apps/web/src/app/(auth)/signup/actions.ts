@@ -3,6 +3,7 @@
 import { hash } from "@node-rs/argon2";
 import { Prisma, prisma } from "@aiu/db";
 import { signIn } from "@/lib/auth";
+import { signupSchema } from "@/lib/validations";
 
 function slugify(text: string): string {
   return text
@@ -19,12 +20,15 @@ export async function signupAction(formData: FormData) {
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
 
-  if (!name || !email || !password) {
-    return { error: "All fields are required" };
+  // Validate input with Zod
+  const parsed = signupSchema.safeParse({ name, email, password });
+  if (!parsed.success) {
+    const firstError = parsed.error.errors[0];
+    return { error: firstError?.message || "Validation failed" };
   }
 
-  if (password.length < 8) {
-    return { error: "Password must be at least 8 characters" };
+  if (!name || !email || !password) {
+    return { error: "All fields are required" };
   }
 
   // Check if user already exists

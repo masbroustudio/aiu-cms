@@ -12,6 +12,7 @@ interface PostsPageProps {
     status?: string;
     type?: string;
     page?: string;
+    search?: string;
   }>;
 }
 
@@ -21,12 +22,14 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
 
   const statusFilter = params.status as string | undefined;
   const typeFilter = params.type as string | undefined;
+  const searchFilter = params.search as string | undefined;
   const page = Math.max(1, parseInt(params.page || "1", 10));
 
   const where = {
     workspaceId,
     ...(statusFilter && statusFilter !== "all" ? { status: statusFilter as PostStatus } : {}),
     ...(typeFilter && typeFilter !== "all" ? { type: typeFilter as PostType } : {}),
+    ...(searchFilter ? { title: { contains: searchFilter, mode: "insensitive" as const } } : {}),
   };
 
   const [posts, total] = await Promise.all([
@@ -72,6 +75,7 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
       <PostFilters
         currentStatus={statusFilter || "all"}
         currentType={typeFilter || "all"}
+        currentSearch={searchFilter || ""}
       />
 
       {/* Posts Table */}
@@ -134,7 +138,7 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
           <div className="flex gap-2">
             {page > 1 && (
               <Link
-                href={`/posts?page=${page - 1}${statusFilter ? `&status=${statusFilter}` : ""}${typeFilter ? `&type=${typeFilter}` : ""}`}
+                href={`/posts?page=${page - 1}${statusFilter ? `&status=${statusFilter}` : ""}${typeFilter ? `&type=${typeFilter}` : ""}${searchFilter ? `&search=${searchFilter}` : ""}`}
                 className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 rounded-md px-3 text-xs"
               >
                 Previous
@@ -142,7 +146,7 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
             )}
             {page < totalPages && (
               <Link
-                href={`/posts?page=${page + 1}${statusFilter ? `&status=${statusFilter}` : ""}${typeFilter ? `&type=${typeFilter}` : ""}`}
+                href={`/posts?page=${page + 1}${statusFilter ? `&status=${statusFilter}` : ""}${typeFilter ? `&type=${typeFilter}` : ""}${searchFilter ? `&search=${searchFilter}` : ""}`}
                 className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 rounded-md px-3 text-xs"
               >
                 Next

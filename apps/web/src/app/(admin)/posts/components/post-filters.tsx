@@ -8,19 +8,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { useRef } from "react";
 
 interface PostFiltersProps {
   currentStatus: string;
   currentType: string;
+  currentSearch: string;
 }
 
-export function PostFilters({ currentStatus, currentType }: PostFiltersProps) {
+export function PostFilters({ currentStatus, currentType, currentSearch }: PostFiltersProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const updateFilter = (key: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (value === "all") {
+    if (value === "all" || value === "") {
       params.delete(key);
     } else {
       params.set(key, value);
@@ -29,8 +33,23 @@ export function PostFilters({ currentStatus, currentType }: PostFiltersProps) {
     router.push(`/posts?${params.toString()}`);
   };
 
+  const handleSearchChange = (value: string) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      updateFilter("search", value);
+    }, 400);
+  };
+
   return (
     <div className="flex gap-3">
+      <Input
+        type="text"
+        placeholder="Search by title..."
+        defaultValue={currentSearch}
+        onChange={(e) => handleSearchChange(e.target.value)}
+        className="w-[200px]"
+      />
+
       <Select
         value={currentStatus}
         onValueChange={(value) => updateFilter("status", value)}

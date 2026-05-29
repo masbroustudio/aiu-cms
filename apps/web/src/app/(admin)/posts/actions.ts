@@ -8,6 +8,7 @@ import { contentToHtml } from "@/lib/editor-utils";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { revalidatePath } from "next/cache";
 import { createAuditLog } from "@/lib/audit";
+import { createPostSchema } from "@/lib/validations";
 
 // Use a permissive type for JSON content from the client
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +51,13 @@ export async function createPost(data: {
   termIds?: string[];
 }): Promise<{ id: string } | { error: string }> {
   try {
+    // Validate input
+    const parsed = createPostSchema.safeParse(data);
+    if (!parsed.success) {
+      const firstError = parsed.error.errors[0];
+      return { error: firstError?.message || "Validation failed" };
+    }
+
     const { userId, workspaceId } = await getCurrentWorkspace();
     await requirePermission(userId, workspaceId, Permissions.POST_CREATE);
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { hasPermission, Permissions } from "@/lib/rbac";
 import { executeSkill } from "@aiu/ai";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
@@ -11,6 +12,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Forbidden: ai:use permission required" },
         { status: 403 }
+      );
+    }
+
+    // Rate limit: 20 requests per minute per user
+    const rateLimitResult = await rateLimit(`ai:${ctx.userId}`, 20, 60000);
+    if (!rateLimitResult.success) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(Math.ceil((rateLimitResult.resetAt - Date.now()) / 1000)),
+          },
+        }
       );
     }
 
