@@ -6,6 +6,7 @@ import {
   Tags,
   Menu,
   MessageSquare,
+  CreditCard,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const navItems = [
   { href: "/taxonomies", label: "Taxonomies", icon: Tags },
   { href: "/menus", label: "Menus", icon: Menu },
   { href: "/comments", label: "Comments", icon: MessageSquare },
+  { href: "/billing", label: "Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/settings/ai", label: "AI", icon: Sparkles },
 ];
