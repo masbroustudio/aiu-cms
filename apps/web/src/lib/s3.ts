@@ -1,0 +1,27 @@
+import { S3Client } from "@aws-sdk/client-s3";
+import { getEnv } from "./env";
+
+let s3Client: S3Client | null = null;
+
+export function getS3Client(): S3Client {
+  if (s3Client) return s3Client;
+  const env = getEnv();
+  s3Client = new S3Client({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    credentials: {
+      accessKeyId: env.S3_ACCESS_KEY_ID || "",
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY || "",
+    },
+    forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
+  });
+  return s3Client;
+}
+
+export function getMediaUrl(storageKey: string): string {
+  const env = getEnv();
+  if (env.S3_FORCE_PATH_STYLE === "true" && env.S3_ENDPOINT) {
+    return `${env.S3_ENDPOINT}/${env.S3_BUCKET}/${storageKey}`;
+  }
+  return `https://${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com/${storageKey}`;
+}
