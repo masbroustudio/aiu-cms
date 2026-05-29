@@ -4,6 +4,7 @@ import { hash } from "@node-rs/argon2";
 import { Prisma, prisma } from "@aiu/db";
 import { signIn } from "@/lib/auth";
 import { signupSchema } from "@/lib/validations";
+import { queueEmail } from "@/lib/email";
 
 function slugify(text: string): string {
   return text
@@ -121,6 +122,13 @@ export async function signupAction(formData: FormData) {
       // Re-throw any other error
       throw error;
     }
+  }
+
+  // Queue welcome email
+  try {
+    await queueEmail("welcome", email, { name, email });
+  } catch {
+    // Don't block signup if email queue fails
   }
 
   // Sign in the user after creation

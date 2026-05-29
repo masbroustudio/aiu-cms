@@ -6,7 +6,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  transpilePackages: ["@aiu/db", "@aiu/ai", "@aiu/billing", "@aiu/ui"],
+  transpilePackages: ["@aiu/db", "@aiu/ai", "@aiu/billing", "@aiu/ui", "@aiu/queue", "@aiu/email"],
 };
 
 export default withSentryConfig(withNextIntl(nextConfig), {

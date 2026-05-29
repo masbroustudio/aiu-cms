@@ -3,6 +3,7 @@ import { verifyCallbackToken, mapXenditStatus } from "@aiu/billing";
 import type { XenditWebhookPayload } from "@aiu/billing";
 import { prisma } from "@aiu/db";
 import { createNotification } from "@/lib/notifications";
+import { queueEmail } from "@/lib/email";
 
 export async function POST(request: Request) {
   try {
@@ -140,6 +141,22 @@ export async function POST(request: Request) {
             credits: payment.credits.toString(),
           },
         });
+
+        // Queue receipt email
+        try {
+          const user = await prisma.user.findUnique({ where: { id: payment.userId }, select: { email: true, name: true } });
+          if (user?.email) {
+            await queueEmail("receipt", user.email, {
+              name: user.name,
+              amount: payment.amount.toString(),
+              credits: payment.credits.toString(),
+              date: new Date().toISOString(),
+              reference: payment.externalId,
+            });
+          }
+        } catch {
+          // Don't block webhook processing if email queue fails
+        }
 
         // Mark webhook event as processed
         await prisma.webhookEvent.update({

@@ -6,6 +6,7 @@ import { requirePermission, Permissions } from "@/lib/rbac";
 import { hash } from "@node-rs/argon2";
 import { revalidatePath } from "next/cache";
 import { createAuditLog } from "@/lib/audit";
+import { queueEmail } from "@/lib/email";
 
 export async function getWorkspaceUsers() {
   const { userId, workspaceId } = await getCurrentWorkspace();
@@ -97,6 +98,19 @@ export async function inviteUser(
       targetId: user.id,
       metadata: { email, roleId },
     });
+
+    // Queue invite email
+    try {
+      const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
+      const inviter = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+      await queueEmail("invite", email, {
+        email,
+        workspaceName: workspace?.name || "Workspace",
+        inviterName: inviter?.name || "Someone",
+      });
+    } catch {
+      // Don't block invite if email queue fails
+    }
 
     revalidatePath("/settings/users");
     return { success: true };

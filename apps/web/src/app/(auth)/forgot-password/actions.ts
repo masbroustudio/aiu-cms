@@ -3,6 +3,7 @@
 import { prisma } from "@aiu/db";
 import { randomUUID } from "crypto";
 import { getRedisConnection } from "@aiu/queue";
+import { queueEmail } from "@/lib/email";
 
 export async function forgotPasswordAction(formData: FormData) {
   const email = formData.get("email") as string;
@@ -25,8 +26,16 @@ export async function forgotPasswordAction(formData: FormData) {
     data: { userId: user.id, token, expiresAt },
   });
 
-  // Queue password reset email (will wire up in FEAT-005)
-  // For now, just create the token
+  // Queue password reset email
+  const resetLink = `${process.env.APP_URL || "http://localhost:3000"}/reset-password?token=${token}`;
+  try {
+    await queueEmail("password-reset", email, {
+      name: user.name,
+      resetLink,
+    });
+  } catch {
+    // Don't block if email queue fails
+  }
 
   return { success: true };
 }
