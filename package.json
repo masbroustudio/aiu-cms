@@ -1,0 +1,20 @@
+{
+  "name": "aiu-cms",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @aiu/web dev",
+    "build": "pnpm --filter @aiu/web build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @aiu/db prisma migrate dev",
+    "db:seed": "pnpm --filter @aiu/db run seed",
+    "db:studio": "pnpm --filter @aiu/db prisma studio"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  },
+  "packageManager": "pnpm@9.15.4"
+}
