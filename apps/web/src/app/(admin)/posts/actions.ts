@@ -7,6 +7,7 @@ import { slugify } from "@/lib/slugify";
 import { contentToHtml } from "@/lib/editor-utils";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { revalidatePath } from "next/cache";
+import { createAuditLog } from "@/lib/audit";
 
 // Use a permissive type for JSON content from the client
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -119,6 +120,15 @@ export async function createPost(data: {
       });
     }
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.create",
+      targetType: "post",
+      targetId: post.id,
+      metadata: { title: data.title, type: postType },
+    });
+
     revalidatePath("/posts");
     return { id: post.id };
   } catch (error) {
@@ -206,6 +216,15 @@ export async function updatePost(
       }
     }
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.update",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: data.title, status: data.status },
+    });
+
     revalidatePath("/posts");
     revalidatePath(`/posts/${id}/edit`);
     return { success: true };
@@ -283,6 +302,15 @@ export async function publishPost(
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.publish",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: post.title },
+    });
+
     revalidatePath("/posts");
     revalidatePath(`/posts/${id}/edit`);
     return { success: true };
@@ -310,6 +338,15 @@ export async function schedulePost(
         status: PostStatus.scheduled,
         scheduledFor: new Date(scheduledFor),
       },
+    });
+
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.schedule",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: post.title, scheduledFor },
     });
 
     revalidatePath("/posts");
@@ -340,6 +377,15 @@ export async function trashPost(
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.trash",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: post.title },
+    });
+
     revalidatePath("/posts");
     return { success: true };
   } catch (error) {
@@ -367,6 +413,15 @@ export async function restorePost(
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.restore",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: post.title },
+    });
+
     revalidatePath("/posts");
     return { success: true };
   } catch (error) {
@@ -387,6 +442,15 @@ export async function deletePost(
     if (!post) return { error: "Post not found or not in trash" };
 
     await prisma.post.delete({ where: { id } });
+
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "post.delete",
+      targetType: "post",
+      targetId: id,
+      metadata: { title: post.title },
+    });
 
     revalidatePath("/posts");
     return { success: true };

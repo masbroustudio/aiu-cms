@@ -4,6 +4,7 @@ import { prisma, CommentStatus } from "@aiu/db";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { requirePermission, Permissions } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
+import { createAuditLog } from "@/lib/audit";
 
 const COMMENTS_PER_PAGE = 20;
 
@@ -85,6 +86,15 @@ export async function updateCommentStatus(
     await prisma.comment.update({
       where: { id },
       data: { status: status as CommentStatus },
+    });
+
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: `comment.${status}`,
+      targetType: "comment",
+      targetId: id,
+      metadata: { previousStatus: comment.status },
     });
 
     revalidatePath("/comments");

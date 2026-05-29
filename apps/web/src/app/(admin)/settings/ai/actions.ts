@@ -4,6 +4,7 @@ import { prisma } from "@aiu/db";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { hasPermission, Permissions } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
+import { createAuditLog } from "@/lib/audit";
 
 async function requireAiSettings() {
   const ctx = await getCurrentWorkspace();
@@ -18,11 +19,19 @@ export async function toggleProvider(
   enabled: boolean
 ): Promise<{ success: boolean } | { error: string }> {
   try {
-    await requireAiSettings();
+    const ctx = await requireAiSettings();
 
     await prisma.aiProvider.update({
       where: { id: providerId },
       data: { enabled },
+    });
+
+    await createAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.userId,
+      action: enabled ? "ai.provider.enable" : "ai.provider.disable",
+      targetType: "aiProvider",
+      targetId: providerId,
     });
 
     revalidatePath("/settings/ai");
@@ -37,11 +46,19 @@ export async function toggleModel(
   enabled: boolean
 ): Promise<{ success: boolean } | { error: string }> {
   try {
-    await requireAiSettings();
+    const ctx = await requireAiSettings();
 
     await prisma.aiModel.update({
       where: { id: modelId },
       data: { enabled },
+    });
+
+    await createAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.userId,
+      action: enabled ? "ai.model.enable" : "ai.model.disable",
+      targetType: "aiModel",
+      targetId: modelId,
     });
 
     revalidatePath("/settings/ai");

@@ -5,6 +5,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { requirePermission, Permissions } from "@/lib/rbac";
 import { slugify } from "@/lib/slugify";
 import { revalidatePath } from "next/cache";
+import { createAuditLog } from "@/lib/audit";
 
 export async function ensureDefaultTaxonomies() {
   const { userId, workspaceId } = await getCurrentWorkspace();
@@ -64,6 +65,15 @@ export async function createTerm(data: {
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "term.create",
+      targetType: "term",
+      targetId: term.id,
+      metadata: { name: data.name, taxonomySlug: data.taxonomySlug },
+    });
+
     revalidatePath("/taxonomies");
     return { id: term.id };
   } catch (error) {
@@ -96,6 +106,15 @@ export async function updateTerm(
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "term.update",
+      targetType: "term",
+      targetId: id,
+      metadata: { name: data.name, slug: data.slug },
+    });
+
     revalidatePath("/taxonomies");
     return { success: true };
   } catch (error) {
@@ -123,6 +142,15 @@ export async function deleteTerm(
 
     // Delete the term
     await prisma.term.delete({ where: { id } });
+
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "term.delete",
+      targetType: "term",
+      targetId: id,
+      metadata: { name: term.name },
+    });
 
     revalidatePath("/taxonomies");
     return { success: true };

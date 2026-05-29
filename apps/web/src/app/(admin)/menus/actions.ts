@@ -4,6 +4,7 @@ import { prisma } from "@aiu/db";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { requirePermission, Permissions } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
+import { createAuditLog } from "@/lib/audit";
 
 export async function getMenus() {
   const { userId, workspaceId } = await getCurrentWorkspace();
@@ -38,6 +39,15 @@ export async function createMenu(data: {
       },
     });
 
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "menu.create",
+      targetType: "menu",
+      targetId: menu.id,
+      metadata: { name: data.name },
+    });
+
     revalidatePath("/menus");
     return { id: menu.id };
   } catch (error) {
@@ -58,6 +68,15 @@ export async function deleteMenu(
     if (!menu) return { error: "Menu not found" };
 
     await prisma.menu.delete({ where: { id } });
+
+    await createAuditLog({
+      workspaceId,
+      actorId: userId,
+      action: "menu.delete",
+      targetType: "menu",
+      targetId: id,
+      metadata: { name: menu.name },
+    });
 
     revalidatePath("/menus");
     return { success: true };

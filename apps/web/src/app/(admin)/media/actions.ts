@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/rbac";
 import { uploadToS3, deleteFromS3 } from "@/lib/s3-upload";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
+import { createAuditLog } from "@/lib/audit";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -81,6 +82,15 @@ export async function uploadMedia(formData: FormData) {
     },
   });
 
+  await createAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorId: ctx.userId,
+    action: "media.upload",
+    targetType: "media",
+    targetId: media.id,
+    metadata: { mimeType: file.type, sizeBytes: file.size },
+  });
+
   revalidatePath("/media");
   return { id: media.id, storageKey: media.storageKey };
 }
@@ -96,6 +106,15 @@ export async function deleteMedia(id: string) {
 
   await deleteFromS3(media.storageKey);
   await prisma.media.delete({ where: { id } });
+
+  await createAuditLog({
+    workspaceId: ctx.workspaceId,
+    actorId: ctx.userId,
+    action: "media.delete",
+    targetType: "media",
+    targetId: id,
+    metadata: { storageKey: media.storageKey },
+  });
 
   revalidatePath("/media");
 }
