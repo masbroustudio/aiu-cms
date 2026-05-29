@@ -1,0 +1,380 @@
+"use server";
+
+import { prisma, PostStatus, PostType } from "@aiu/db";
+import { getCurrentWorkspace } from "@/lib/workspace";
+import { requirePermission, Permissions } from "@/lib/rbac";
+import { slugify } from "@/lib/slugify";
+import { contentToHtml } from "@/lib/editor-utils";
+import { revalidatePath } from "next/cache";
+
+// Use a permissive type for JSON content from the client
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type JSONContent = any;
+
+async function generateUniqueSlug(
+  title: string,
+  workspaceId: string,
+  type: PostType,
+  excludeId?: string
+): Promise<string> {
+  const baseSlug = slugify(title);
+  let slug = baseSlug;
+  let counter = 1;
+
+  while (true) {
+    const existing = await prisma.post.findFirst({
+      where: {
+        workspaceId,
+        type,
+        slug,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+    if (!existing) return slug;
+    counter++;
+    slug = `${baseSlug}-${counter}`;
+  }
+}
+
+export async function createPost(data: {
+  title: string;
+  type: string;
+  excerpt?: string;
+  contentJson?: JSONContent;
+  seo?: { metaTitle?: string; metaDescription?: string; ogImage?: string };
+  featuredMediaId?: string;
+}): Promise<{ id: string } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_CREATE);
+
+    const postType = data.type === "page" ? PostType.page : PostType.post;
+    const slug = await generateUniqueSlug(data.title, workspaceId, postType);
+
+    const post = await prisma.post.create({
+      data: {
+        workspaceId,
+        authorId: userId,
+        type: postType,
+        title: data.title,
+        slug,
+        excerpt: data.excerpt || null,
+        contentJson: data.contentJson || undefined,
+        seo: data.seo || undefined,
+        featuredMediaId: data.featuredMediaId || null,
+        status: PostStatus.draft,
+      },
+    });
+
+    // Create initial revision if there is content
+    if (data.contentJson) {
+      await prisma.revision.create({
+        data: {
+          postId: post.id,
+          editorId: userId,
+          contentJson: data.contentJson as object,
+          note: "initial",
+        },
+      });
+    }
+
+    revalidatePath("/posts");
+    return { id: post.id };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to create post" };
+  }
+}
+
+export async function updatePost(
+  id: string,
+  data: {
+    title?: string;
+    slug?: string;
+    excerpt?: string;
+    contentJson?: JSONContent;
+    contentHtml?: string;
+    seo?: { metaTitle?: string; metaDescription?: string; ogImage?: string };
+    featuredMediaId?: string | null;
+    status?: PostStatus;
+  }
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_EDIT);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    // If slug is provided, validate uniqueness
+    let slug = data.slug;
+    if (slug && slug !== post.slug) {
+      const existing = await prisma.post.findFirst({
+        where: { workspaceId, type: post.type, slug, id: { not: id } },
+      });
+      if (existing) {
+        slug = await generateUniqueSlug(
+          slug,
+          workspaceId,
+          post.type,
+          id
+        );
+      }
+    }
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        ...(data.title !== undefined && { title: data.title }),
+        ...(slug !== undefined && { slug }),
+        ...(data.excerpt !== undefined && { excerpt: data.excerpt }),
+        ...(data.contentJson !== undefined && { contentJson: data.contentJson as object }),
+        ...(data.contentHtml !== undefined && { contentHtml: data.contentHtml }),
+        ...(data.seo !== undefined && { seo: data.seo as object }),
+        ...(data.featuredMediaId !== undefined && {
+          featuredMediaId: data.featuredMediaId,
+        }),
+        ...(data.status !== undefined && { status: data.status }),
+      },
+    });
+
+    // Create revision if content changed
+    if (data.contentJson) {
+      await prisma.revision.create({
+        data: {
+          postId: id,
+          editorId: userId,
+          contentJson: data.contentJson as object,
+          note: "manual",
+        },
+      });
+    }
+
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${id}/edit`);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to update post" };
+  }
+}
+
+export async function autosavePost(
+  id: string,
+  data: {
+    title?: string;
+    contentJson?: JSONContent;
+  }
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId, authorId: userId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        ...(data.title !== undefined && { title: data.title }),
+        ...(data.contentJson !== undefined && { contentJson: data.contentJson as object }),
+      },
+    });
+
+    if (data.contentJson) {
+      await prisma.revision.create({
+        data: {
+          postId: id,
+          editorId: userId,
+          contentJson: data.contentJson as object,
+          note: "autosave",
+        },
+      });
+    }
+
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to autosave" };
+  }
+}
+
+export async function publishPost(
+  id: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_PUBLISH);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    const contentHtml = post.contentJson
+      ? contentToHtml(post.contentJson as JSONContent)
+      : null;
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        status: PostStatus.published,
+        publishedAt: new Date(),
+        contentHtml,
+      },
+    });
+
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${id}/edit`);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to publish post" };
+  }
+}
+
+export async function schedulePost(
+  id: string,
+  scheduledFor: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_PUBLISH);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        status: PostStatus.scheduled,
+        scheduledFor: new Date(scheduledFor),
+      },
+    });
+
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${id}/edit`);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to schedule post" };
+  }
+}
+
+export async function trashPost(
+  id: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_DELETE);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        status: PostStatus.trash,
+        deletedAt: new Date(),
+      },
+    });
+
+    revalidatePath("/posts");
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to trash post" };
+  }
+}
+
+export async function restorePost(
+  id: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_EDIT);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    await prisma.post.update({
+      where: { id },
+      data: {
+        status: PostStatus.draft,
+        deletedAt: null,
+      },
+    });
+
+    revalidatePath("/posts");
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to restore post" };
+  }
+}
+
+export async function deletePost(
+  id: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_DELETE);
+
+    const post = await prisma.post.findFirst({
+      where: { id, workspaceId, status: PostStatus.trash },
+    });
+    if (!post) return { error: "Post not found or not in trash" };
+
+    await prisma.post.delete({ where: { id } });
+
+    revalidatePath("/posts");
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to delete post" };
+  }
+}
+
+export async function restoreRevision(
+  postId: string,
+  revisionId: string
+): Promise<{ success: boolean } | { error: string }> {
+  try {
+    const { userId, workspaceId } = await getCurrentWorkspace();
+    await requirePermission(userId, workspaceId, Permissions.POST_EDIT);
+
+    const post = await prisma.post.findFirst({
+      where: { id: postId, workspaceId },
+    });
+    if (!post) return { error: "Post not found" };
+
+    const revision = await prisma.revision.findFirst({
+      where: { id: revisionId, postId },
+    });
+    if (!revision) return { error: "Revision not found" };
+
+    await prisma.post.update({
+      where: { id: postId },
+      data: {
+        contentJson: revision.contentJson as object,
+      },
+    });
+
+    await prisma.revision.create({
+      data: {
+        postId,
+        editorId: userId,
+        contentJson: revision.contentJson as object,
+        note: "restore",
+      },
+    });
+
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${postId}/edit`);
+    revalidatePath(`/posts/${postId}/revisions`);
+    return { success: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to restore revision" };
+  }
+}
