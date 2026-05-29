@@ -6,6 +6,8 @@ import { sanitizeHtml } from "@/lib/sanitize-html";
 import { CommentSection } from "./comment-section";
 import type { Metadata } from "next";
 
+export const revalidate = 300;
+
 interface SeoData {
   metaTitle?: string;
   metaDescription?: string;

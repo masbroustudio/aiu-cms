@@ -3,7 +3,7 @@ import { prisma } from "@aiu/db";
 import { getMediaUrl } from "@/lib/s3";
 import { getPublicWorkspaceId } from "@/lib/public-workspace";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();

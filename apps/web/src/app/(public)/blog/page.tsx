@@ -4,7 +4,7 @@ import { getMediaUrl } from "@/lib/s3";
 import { getPublicWorkspaceId } from "@/lib/public-workspace";
 import type { Metadata } from "next";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Blog - AIU CMS",
