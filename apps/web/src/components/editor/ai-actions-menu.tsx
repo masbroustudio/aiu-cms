@@ -19,6 +19,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { AiInlineResult } from "./ai-inline-result";
+import { useAiStream } from "@/hooks/use-ai-stream";
 
 interface AiActionsMenuProps {
   editor: Editor;
@@ -41,9 +42,11 @@ const skills: SkillAction[] = [
 
 export function AiActionsMenu({ editor }: AiActionsMenuProps) {
   const [showResult, setShowResult] = useState(false);
-  const [resultText, setResultText] = useState("");
-  const [isStreaming, setIsStreaming] = useState(false);
   const [creditsUsed, setCreditsUsed] = useState<string | undefined>(undefined);
+
+  const { text: resultText, isLoading: isStreaming, error, execute, reset } = useAiStream({
+    url: "/api/ai/skill",
+  });
 
   const getSelectedText = useCallback((): string => {
     const { from, to } = editor.state.selection;
@@ -58,65 +61,15 @@ export function AiActionsMenu({ editor }: AiActionsMenuProps) {
       }
 
       setShowResult(true);
-      setResultText("");
-      setIsStreaming(true);
       setCreditsUsed(undefined);
+      reset();
 
-      try {
-        const response = await fetch("/api/ai/skill", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            skillKey,
-            input: { text: selectedText || editor.getText() },
-          }),
-        });
-
-        if (!response.ok) {
-          const err = await response.json();
-          setResultText(`Error: ${err.error || "Request failed"}`);
-          setIsStreaming(false);
-          return;
-        }
-
-        const reader = response.body?.getReader();
-        if (!reader) {
-          setResultText("Error: No response stream");
-          setIsStreaming(false);
-          return;
-        }
-
-        const decoder = new TextDecoder();
-        let accumulated = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value, { stream: true });
-          // Parse the data stream format (Vercel AI SDK data stream)
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            // Text chunks in Vercel AI SDK data stream format: 0:"text"
-            if (line.startsWith("0:")) {
-              try {
-                const text = JSON.parse(line.slice(2));
-                accumulated += text;
-                setResultText(accumulated);
-              } catch {
-                // Skip unparseable lines
-              }
-            }
-          }
-        }
-
-        setIsStreaming(false);
-      } catch {
-        setResultText("Error: Failed to connect to AI service");
-        setIsStreaming(false);
-      }
+      await execute({
+        skillKey,
+        input: { text: selectedText || editor.getText() },
+      });
     },
-    [editor, getSelectedText]
+    [editor, getSelectedText, execute, reset]
   );
 
   const handleAccept = useCallback(
@@ -128,16 +81,18 @@ export function AiActionsMenu({ editor }: AiActionsMenuProps) {
         editor.chain().focus().insertContent(text).run();
       }
       setShowResult(false);
-      setResultText("");
+      reset();
     },
-    [editor]
+    [editor, reset]
   );
 
   const handleReject = useCallback(() => {
     setShowResult(false);
-    setResultText("");
     setCreditsUsed(undefined);
-  }, []);
+    reset();
+  }, [reset]);
+
+  const displayText = error ? `Error: ${error}` : resultText;
 
   return (
     <>
@@ -168,7 +123,7 @@ export function AiActionsMenu({ editor }: AiActionsMenuProps) {
 
       {showResult && (
         <AiInlineResult
-          text={resultText}
+          text={displayText}
           isStreaming={isStreaming}
           creditsUsed={creditsUsed}
           onAccept={handleAccept}

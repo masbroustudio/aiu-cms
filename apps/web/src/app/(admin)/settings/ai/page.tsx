@@ -1,7 +1,17 @@
 import { prisma } from "@aiu/db";
+import { getCurrentWorkspace } from "@/lib/workspace";
+import { hasPermission } from "@/lib/rbac";
+import { redirect } from "next/navigation";
 import { AiSettingsClient } from "./ai-settings-client";
 
 export default async function AiSettingsPage() {
+  const ctx = await getCurrentWorkspace();
+
+  // Check permission for settings management
+  if (!hasPermission(ctx.permissions, "settings:manage") && !hasPermission(ctx.permissions, "*")) {
+    redirect("/");
+  }
+
   const providers = await prisma.aiProvider.findMany({
     include: {
       models: {
@@ -28,13 +38,13 @@ export default async function AiSettingsPage() {
     }))
   );
 
-  // Usage stats
+  // Usage stats scoped to the current workspace
   const totalRequests = await prisma.aiRequest.count({
-    where: { status: "success" },
+    where: { status: "success", workspaceId: ctx.workspaceId },
   });
 
   const totalCreditsResult = await prisma.aiRequest.aggregate({
-    where: { status: "success" },
+    where: { status: "success", workspaceId: ctx.workspaceId },
     _sum: { creditsCharged: true },
   });
 

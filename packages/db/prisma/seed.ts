@@ -222,6 +222,101 @@ async function main() {
   }
   console.log('  Seeded AI models:', models.map((m) => m.modelName).join(', '))
 
+  // 9. Seed skills
+  const skillDefinitions = [
+    {
+      key: 'rewrite_seo',
+      name: 'Rewrite for SEO',
+      description: 'Rewrite content optimized for search engines',
+      promptTemplate: 'Rewrite the following text for better SEO optimization. Naturally include the keywords if provided. Preserve the original meaning.\n\nKeywords: {{keywords}}\n\nText:\n{{text}}',
+      maxOutputTokens: 2048,
+    },
+    {
+      key: 'summarize',
+      name: 'Summarize',
+      description: 'Create a concise summary of content',
+      promptTemplate: 'Summarize the following text concisely:\n\n{{text}}',
+      maxOutputTokens: 1024,
+    },
+    {
+      key: 'continue_writing',
+      name: 'Continue Writing',
+      description: 'Continue writing from where text ends',
+      promptTemplate: 'Continue writing from where the following text ends. Match the style and tone:\n\n{{text}}',
+      maxOutputTokens: 2048,
+    },
+    {
+      key: 'change_tone',
+      name: 'Change Tone',
+      description: 'Rewrite content in a different tone',
+      promptTemplate: 'Rewrite the following text in a {{tone}} tone:\n\n{{text}}',
+      maxOutputTokens: 2048,
+    },
+    {
+      key: 'title_ideas',
+      name: 'Generate Title Ideas',
+      description: 'Generate creative title suggestions',
+      promptTemplate: 'Generate 5 creative and engaging title ideas for content about:\n\n{{text}}\n\nReturn only the titles, one per line.',
+      maxOutputTokens: 512,
+    },
+    {
+      key: 'meta_description',
+      name: 'Generate Meta Description',
+      description: 'Write SEO meta descriptions',
+      promptTemplate: 'Write a compelling SEO meta description (max 155 characters) for the following content:\n\n{{text}}',
+      maxOutputTokens: 256,
+    },
+    {
+      key: 'translate',
+      name: 'Translate',
+      description: 'Translate content to another language',
+      promptTemplate: 'Translate the following text to {{language}}. Preserve formatting and meaning:\n\n{{text}}',
+      maxOutputTokens: 4096,
+    },
+    {
+      key: 'tags_suggest',
+      name: 'Suggest Tags',
+      description: 'Suggest relevant tags for content',
+      promptTemplate: 'Suggest 5-10 relevant tags/categories for the following content. Return only the tags, one per line:\n\n{{text}}',
+      maxOutputTokens: 256,
+    },
+    {
+      key: 'proofread',
+      name: 'Proofread',
+      description: 'Fix grammar, spelling, and punctuation',
+      promptTemplate: 'Fix any grammar, spelling, and punctuation errors in the following text. Return the corrected text:\n\n{{text}}',
+      maxOutputTokens: 2048,
+    },
+    {
+      key: 'chat_assistant',
+      name: 'AI Chat Assistant',
+      description: 'General-purpose writing assistant',
+      promptTemplate: 'You are a helpful writing assistant. Help the user with their content creation questions and tasks.\n\nContext about the current content:\n{{context}}\n\nUser message: {{text}}',
+      maxOutputTokens: 4096,
+    },
+  ]
+
+  for (const s of skillDefinitions) {
+    await prisma.skill.upsert({
+      where: { key: s.key },
+      update: {
+        name: s.name,
+        description: s.description,
+        promptTemplate: s.promptTemplate,
+        maxOutputTokens: s.maxOutputTokens,
+      },
+      create: {
+        key: s.key,
+        name: s.name,
+        description: s.description,
+        promptTemplate: s.promptTemplate,
+        maxOutputTokens: s.maxOutputTokens,
+        enabled: true,
+      },
+    })
+  }
+  console.log('  Seeded skills:', skillDefinitions.map((s) => s.key).join(', '))
+
   console.log('Seeding complete!')
 }
 

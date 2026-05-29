@@ -29,6 +29,11 @@ const CIRCUIT_BREAKER_THRESHOLD = 5;
 const CIRCUIT_BREAKER_WINDOW_MS = 60_000; // 60 seconds
 const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000; // 30 seconds
 
+// NOTE: Circuit breaker state lives in module-level memory. In serverless
+// environments (e.g. Vercel), each cold start resets this state. This is
+// acceptable for v1 as it still protects within a single process lifetime,
+// but a persistent store (e.g. Redis) would be needed for cross-invocation
+// circuit breaking.
 const circuitBreakers = new Map<AiProviderKey, CircuitBreakerState>();
 
 function getCircuitBreaker(providerKey: AiProviderKey): CircuitBreakerState {

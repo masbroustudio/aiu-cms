@@ -16,6 +16,21 @@ import { estimateTokens } from "./token-estimator";
 import type { SkillInput, SkillClass, ResolvedModel } from "./types";
 import type { AiProviderKey } from "@aiu/db";
 
+// ─── Skill Class Mapping ──────────────────────────────────────────────────────
+
+const SKILL_CLASS_MAP: Record<string, SkillClass> = {
+  continue_writing: "fast",
+  change_tone: "fast",
+  title_ideas: "fast",
+  meta_description: "fast",
+  tags_suggest: "fast",
+  proofread: "fast",
+  chat_assistant: "fast",
+  rewrite_seo: "quality",
+  translate: "quality",
+  summarize: "longform",
+};
+
 // ─── System Prompt ────────────────────────────────────────────────────────────
 
 const SYSTEM_IDENTITY = `You are an AI writing assistant integrated into AIU CMS. You help content creators write, edit, and optimize their content. Always produce high-quality, professional output. Follow the brand voice and guidelines provided. Never generate harmful, misleading, or inappropriate content.`;
@@ -160,6 +175,7 @@ export async function executeSkill(params: SkillInput) {
     resolvedModel,
     systemPrompt,
     userPrompt,
+    skillKey,
     signal
   );
 
@@ -203,6 +219,13 @@ export async function executeSkill(params: SkillInput) {
     });
 
     return { promptTokens, completionTokens, totalCredits };
+  }).catch(async (error) => {
+    // If the stream errors mid-way, update the request status to error
+    await prisma.aiRequest.update({
+      where: { id: aiRequest.id },
+      data: { status: "error", requestMeta: { error: String(error) } },
+    });
+    throw error;
   });
 
   return {
@@ -220,14 +243,29 @@ export async function executeSkill(params: SkillInput) {
 
 // ─── Execution with Fallback ──────────────────────────────────────────────────
 
+/**
+ * Finds the first enabled model for a given provider key.
+ * Used during fallback to look up an equivalent model from the fallback provider.
+ */
+async function findModelForProvider(providerKey: AiProviderKey) {
+  return prisma.aiModel.findFirst({
+    where: {
+      provider: { key: providerKey },
+      enabled: true,
+    },
+    include: { provider: true },
+  });
+}
+
 async function executeWithFallback(
   resolvedModel: ResolvedModel,
   systemPrompt: string,
   userPrompt: string,
+  skillKey: string,
   signal?: AbortSignal
 ) {
-  // Determine skill class for fallback chain (default to quality)
-  const skillClass: SkillClass = "quality";
+  // Determine skill class from the skill key mapping (defaults to "quality")
+  const skillClass: SkillClass = SKILL_CLASS_MAP[skillKey] ?? "quality";
   const chain = getFallbackChain(skillClass);
 
   // Start with the resolved model's provider
@@ -244,10 +282,19 @@ async function executeWithFallback(
     }
 
     // Determine model name for this provider
-    // For fallback providers, we would ideally look up an equivalent model,
-    // but for now use the resolved model name for the primary and skip others
-    // if they don't have the same model
-    const modelName = resolvedModel.modelName;
+    let modelName: string;
+    if (providerKey === resolvedModel.providerKey) {
+      // Primary provider uses the resolved model name
+      modelName = resolvedModel.modelName;
+    } else {
+      // Fallback providers: look up an equivalent enabled model for that provider
+      const fallbackModel = await findModelForProvider(providerKey);
+      if (!fallbackModel) {
+        // No model available for this provider, skip it
+        continue;
+      }
+      modelName = fallbackModel.modelName;
+    }
 
     for (let attempt = 0; attempt <= MAX_RETRIES_PER_PROVIDER; attempt++) {
       try {

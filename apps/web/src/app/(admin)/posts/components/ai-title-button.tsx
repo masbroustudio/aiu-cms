@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Sparkles, Loader2 } from "lucide-react";
+import { useAiStream } from "@/hooks/use-ai-stream";
 
 interface AiTitleButtonProps {
   currentTitle: string;
@@ -21,65 +22,25 @@ export function AiTitleButton({
   onSelect,
 }: AiTitleButtonProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const { isLoading, execute } = useAiStream({ url: "/api/ai/skill" });
 
   const generateTitles = async () => {
-    setIsLoading(true);
     setSuggestions([]);
 
-    try {
-      const response = await fetch("/api/ai/skill", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          skillKey: "title_ideas",
-          input: { text: currentTitle || excerpt || "" },
-        }),
-      });
+    const result = await execute({
+      skillKey: "title_ideas",
+      input: { text: currentTitle || excerpt || "" },
+    });
 
-      if (!response.ok) {
-        setIsLoading(false);
-        return;
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) {
-        setIsLoading(false);
-        return;
-      }
-
-      const decoder = new TextDecoder();
-      let accumulated = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
-        for (const line of lines) {
-          if (line.startsWith("0:")) {
-            try {
-              const text = JSON.parse(line.slice(2));
-              accumulated += text;
-            } catch {
-              // skip
-            }
-          }
-        }
-      }
-
+    if (result) {
       // Parse line-separated suggestions
-      const titles = accumulated
+      const titles = result
         .split("\n")
         .map((t) => t.replace(/^\d+[\.\)]\s*/, "").trim())
         .filter((t) => t.length > 0);
 
       setSuggestions(titles.slice(0, 5));
-      setIsLoading(false);
-    } catch {
-      setIsLoading(false);
     }
   };
 

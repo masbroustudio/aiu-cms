@@ -67,6 +67,11 @@ export async function debitWallet(
 
     const newBalance = wallet.balance - credits;
 
+    // Prevent overdraft: reject debit if it would push balance below zero
+    if (newBalance < 0n) {
+      throw new Error("Insufficient balance for debit");
+    }
+
     // Update wallet balance
     await tx.wallet.update({
       where: { id: wallet.id },

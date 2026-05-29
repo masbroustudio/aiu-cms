@@ -9,9 +9,9 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Send, Loader2, User, Sparkles } from "lucide-react";
+import { useAiStream } from "@/hooks/use-ai-stream";
 
 interface Message {
   id: string;
@@ -27,8 +27,8 @@ interface ChatPanelProps {
 export function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const assistantIdRef = useRef<string>("");
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
@@ -37,6 +37,20 @@ export function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
       }
     }, 50);
   }, []);
+
+  const { isLoading, execute } = useAiStream({
+    url: "/api/ai/chat",
+    onChunk: (accumulated) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantIdRef.current
+            ? { ...m, content: accumulated }
+            : m
+        )
+      );
+      scrollToBottom();
+    },
+  });
 
   const handleSend = useCallback(async () => {
     const text = inputValue.trim();
@@ -54,90 +68,29 @@ export function ChatPanel({ open, onOpenChange }: ChatPanelProps) {
       content: "",
     };
 
+    assistantIdRef.current = assistantMessage.id;
+
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setInputValue("");
-    setIsLoading(true);
     scrollToBottom();
 
-    try {
-      const allMessages = [...messages, userMessage].map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
+    const allMessages = [...messages, userMessage].map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
 
-      const response = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: allMessages }),
-      });
+    const result = await execute({ messages: allMessages });
 
-      if (!response.ok) {
-        const err = await response.json();
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMessage.id
-              ? { ...m, content: `Error: ${err.error || "Request failed"}` }
-              : m
-          )
-        );
-        setIsLoading(false);
-        return;
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMessage.id
-              ? { ...m, content: "Error: No response stream" }
-              : m
-          )
-        );
-        setIsLoading(false);
-        return;
-      }
-
-      const decoder = new TextDecoder();
-      let accumulated = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
-        for (const line of lines) {
-          if (line.startsWith("0:")) {
-            try {
-              const text = JSON.parse(line.slice(2));
-              accumulated += text;
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantMessage.id
-                    ? { ...m, content: accumulated }
-                    : m
-                )
-              );
-              scrollToBottom();
-            } catch {
-              // Skip unparseable lines
-            }
-          }
-        }
-      }
-
-      setIsLoading(false);
-    } catch {
+    if (!result) {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMessage.id
-            ? { ...m, content: "Error: Failed to connect to AI service" }
+            ? { ...m, content: m.content || "Error: Failed to get a response" }
             : m
         )
       );
-      setIsLoading(false);
     }
-  }, [inputValue, isLoading, messages, scrollToBottom]);
+  }, [inputValue, isLoading, messages, scrollToBottom, execute]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
