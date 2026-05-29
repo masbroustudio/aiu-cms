@@ -4,6 +4,22 @@ import Redis from "ioredis";
 
 const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
 
+// Module-level Redis singleton to avoid connection churn on repeated health checks
+let redis: Redis | null = null;
+
+function getRedis(): Redis | null {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) return null;
+  if (!redis) {
+    redis = new Redis(redisUrl, {
+      lazyConnect: true,
+      connectTimeout: 3000,
+      maxRetriesPerRequest: 1,
+    });
+  }
+  return redis;
+}
+
 export async function GET() {
   let dbStatus: "connected" | "error" = "error";
   let redisStatus: "connected" | "error" = "error";
@@ -18,17 +34,10 @@ export async function GET() {
 
   // Check Redis connectivity
   try {
-    const redisUrl = process.env.REDIS_URL;
-    if (redisUrl) {
-      const redis = new Redis(redisUrl, { lazyConnect: true, connectTimeout: 3000 });
-      try {
-        await redis.ping();
-        redisStatus = "connected";
-      } catch {
-        redisStatus = "error";
-      } finally {
-        await redis.quit();
-      }
+    const client = getRedis();
+    if (client) {
+      await client.ping();
+      redisStatus = "connected";
     }
   } catch {
     redisStatus = "error";

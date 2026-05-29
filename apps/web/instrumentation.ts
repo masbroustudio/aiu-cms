@@ -13,5 +13,9 @@ export async function register() {
     });
 
     sdk.start();
+
+    process.on("SIGTERM", () => {
+      sdk.shutdown();
+    });
   }
 }

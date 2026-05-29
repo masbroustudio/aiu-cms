@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@aiu/db";
+import logger from "@/lib/logger";
 
 export interface CreateAuditLogParams {
   workspaceId: string;
@@ -32,6 +33,6 @@ export async function createAuditLog(params: CreateAuditLogParams): Promise<void
       },
     });
   } catch (error) {
-    console.error("[audit] Failed to create audit log entry:", error);
+    logger.error({ err: error, action: params.action }, "[audit] Failed to create audit log entry");
   }
 }

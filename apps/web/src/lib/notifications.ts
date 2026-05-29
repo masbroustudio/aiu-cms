@@ -1,4 +1,5 @@
 import { prisma } from "@aiu/db";
+import logger from "@/lib/logger";
 
 export type NotificationType =
   | "low_balance"
@@ -35,6 +36,6 @@ export async function createNotification(
       },
     });
   } catch (error) {
-    console.error("[notifications] Failed to create notification:", error);
+    logger.error({ err: error, type: params.type }, "[notifications] Failed to create notification");
   }
 }

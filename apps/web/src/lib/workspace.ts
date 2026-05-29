@@ -31,6 +31,7 @@ export async function getCurrentWorkspace(): Promise<WorkspaceContext> {
   const userWorkspace = await prisma.userWorkspace.findFirst({
     where: { userId: session.user.id },
     include: { workspace: true, role: true },
+    orderBy: { workspace: { createdAt: "asc" } },
   });
 
   if (!userWorkspace) {

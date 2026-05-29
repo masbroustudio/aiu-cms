@@ -11,6 +11,7 @@ export async function GET(): Promise<NextResponse> {
 
     const userWorkspace = await prisma.userWorkspace.findFirst({
       where: { userId: session.user.id },
+      orderBy: { workspace: { createdAt: "asc" } },
     });
 
     if (!userWorkspace) {
