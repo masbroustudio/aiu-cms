@@ -1,0 +1,694 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// AIU CMS — Prisma Schema
+// Covers all 5 domains: Identity, Content, AI, Billing, Platform
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../src/generated"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum WorkspaceStatus {
+  active
+  suspended
+}
+
+enum UserStatus {
+  active
+  invited
+  disabled
+}
+
+enum PostType {
+  post
+  page
+  custom
+}
+
+enum PostStatus {
+  draft
+  review
+  scheduled
+  published
+  archived
+  trash
+}
+
+enum Visibility {
+  public_   @map("public")
+  private_  @map("private")
+  password_ @map("password")
+}
+
+enum CommentStatus {
+  pending
+  approved
+  spam
+  trash
+}
+
+enum AiProviderKey {
+  gemini
+  groq
+  cerebras
+  sumopod
+}
+
+enum AiRequestStatus {
+  success
+  error
+  blocked
+  fallback
+}
+
+enum LedgerType {
+  credit
+  debit
+  adjustment
+  refund
+  grant
+}
+
+enum LedgerReason {
+  topup
+  ai_usage
+  signup_grant
+  refund
+  manual
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  expired
+  failed
+  refunded
+}
+
+enum WebhookEventStatus {
+  received
+  processed
+  failed
+  ignored
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 1: Identity & Access
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Workspace {
+  id        String          @id @default(uuid())
+  name      String
+  slug      String          @unique
+  status    WorkspaceStatus @default(active)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  roles          Role[]
+  userWorkspaces UserWorkspace[]
+  posts          Post[]
+  media          Media[]
+  menus          Menu[]
+  apiKeys        ApiKey[]
+  wallet         Wallet?
+  payments       Payment[]
+  aiRequests     AiRequest[]
+  memoryDocs     MemoryDoc[]
+  settings       Setting[]
+  auditLogs      AuditLog[]
+  webhookEvents  WebhookEvent[]
+  notifications  Notification[]
+  taxonomies     Taxonomy[]
+  contentTypes   ContentType[]
+
+  @@map("workspace")
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String?
+  name         String
+  avatarUrl    String?
+  status       UserStatus @default(active)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  userWorkspaces UserWorkspace[]
+  sessions       Session[]
+  posts          Post[]
+  revisions      Revision[]
+  comments       Comment[]
+  aiRequests     AiRequest[]
+  payments       Payment[]
+  notifications  Notification[]
+  passwordResetTokens PasswordResetToken[]
+  accounts       Account[]
+
+  @@map("user")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  permissions Json
+  createdAt   DateTime @default(now())
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userWorkspaces UserWorkspace[]
+
+  @@map("role")
+}
+
+model UserWorkspace {
+  userId      String
+  workspaceId String
+  roleId      String
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  role      Role      @relation(fields: [roleId], references: [id])
+
+  @@id([userId, workspaceId])
+  @@map("user_workspace")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  expiresAt    DateTime
+  sessionToken String   @unique
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model ApiKey {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  keyHash     String
+  scopes      Json
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("api_key")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 2: Content
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Post {
+  id              String     @id @default(uuid())
+  workspaceId     String
+  authorId        String
+  type            PostType
+  title           String
+  slug            String
+  excerpt         String?
+  contentJson     Json?
+  contentHtml     String?
+  status          PostStatus @default(draft)
+  visibility      Visibility @default(public_)
+  password        String?
+  seo             Json?
+  featuredMediaId String?
+  publishedAt     DateTime?
+  scheduledFor    DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  workspace     Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  author        User       @relation(fields: [authorId], references: [id])
+  featuredMedia Media?     @relation("PostFeaturedMedia", fields: [featuredMediaId], references: [id], onDelete: SetNull)
+  revisions     Revision[]
+  postTerms     PostTerm[]
+  comments      Comment[]
+
+  @@unique([workspaceId, type, slug])
+  @@index([workspaceId, status, publishedAt(sort: Desc)])
+  @@map("post")
+}
+
+model Revision {
+  id          String   @id @default(uuid())
+  postId      String
+  editorId    String
+  contentJson Json
+  note        String?
+  createdAt   DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  editor User @relation(fields: [editorId], references: [id])
+
+  @@index([postId, createdAt(sort: Desc)])
+  @@map("revision")
+}
+
+model Taxonomy {
+  id           String   @id @default(uuid())
+  workspaceId  String
+  name         String
+  slug         String
+  hierarchical Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  terms     Term[]
+
+  @@unique([workspaceId, slug])
+  @@map("taxonomy")
+}
+
+model Term {
+  id         String   @id @default(uuid())
+  taxonomyId String
+  name       String
+  slug       String
+  parentId   String?
+  createdAt  DateTime @default(now())
+
+  taxonomy  Taxonomy   @relation(fields: [taxonomyId], references: [id], onDelete: Cascade)
+  parent    Term?      @relation("TermHierarchy", fields: [parentId], references: [id])
+  children  Term[]     @relation("TermHierarchy")
+  postTerms PostTerm[]
+
+  @@map("term")
+}
+
+model PostTerm {
+  postId String
+  termId String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  term Term @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@id([postId, termId])
+  @@map("post_term")
+}
+
+model Media {
+  id         String   @id @default(uuid())
+  workspaceId String
+  storageKey String
+  mimeType   String
+  sizeBytes  BigInt
+  width      Int?
+  height     Int?
+  altText    String?
+  variants   Json?
+  createdAt  DateTime @default(now())
+
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  featuredPosts Post[]   @relation("PostFeaturedMedia")
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("media")
+}
+
+model Menu {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  location    String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items     MenuItem[]
+
+  @@map("menu")
+}
+
+model MenuItem {
+  id       String  @id @default(uuid())
+  menuId   String
+  parentId String?
+  label    String
+  linkType String
+  linkRef  String
+  position Int
+  createdAt DateTime @default(now())
+
+  menu     Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent   MenuItem?  @relation("MenuItemHierarchy", fields: [parentId], references: [id])
+  children MenuItem[] @relation("MenuItemHierarchy")
+
+  @@map("menu_item")
+}
+
+model Comment {
+  id          String        @id @default(uuid())
+  postId      String
+  authorName  String?
+  authorEmail String?
+  userId      String?
+  body        String
+  status      CommentStatus @default(pending)
+  parentId    String?
+  createdAt   DateTime      @default(now())
+
+  post     Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent   Comment?  @relation("CommentThread", fields: [parentId], references: [id])
+  children Comment[] @relation("CommentThread")
+
+  @@index([postId, status, createdAt])
+  @@map("comment")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 3: AI
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AiProvider {
+  id          String       @id @default(uuid())
+  key         AiProviderKey @unique
+  displayName String
+  baseUrl     String
+  authRef     String
+  enabled     Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+
+  models AiModel[]
+
+  @@map("ai_provider")
+}
+
+model AiModel {
+  id               String   @id @default(uuid())
+  providerId       String
+  modelName        String
+  displayName      String
+  contextWindow    Int
+  inRate           Decimal
+  outRate          Decimal
+  creditMultiplier Decimal
+  capabilities     Json
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  provider   AiProvider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  aiRequests AiRequest[]
+  skills     Skill[]     @relation("SkillDefaultModel")
+
+  @@map("ai_model")
+}
+
+model Skill {
+  id              String   @id @default(uuid())
+  key             String   @unique
+  name            String
+  description     String
+  promptTemplate  String
+  defaultModelId  String?
+  maxOutputTokens Int
+  paramsSchema    Json?
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  defaultModel AiModel?    @relation("SkillDefaultModel", fields: [defaultModelId], references: [id], onDelete: SetNull)
+  aiRequests   AiRequest[]
+
+  @@map("skill")
+}
+
+model AiRequest {
+  id               String          @id @default(uuid())
+  workspaceId      String
+  userId           String
+  skillId          String?
+  modelId          String
+  status           AiRequestStatus
+  promptTokens     Int
+  completionTokens Int
+  creditsCharged   BigInt
+  latencyMs        Int
+  requestMeta      Json?
+  responseMeta     Json?
+  ledgerEntryId    String?         @unique
+  createdAt        DateTime        @default(now())
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id])
+  skill       Skill?       @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  model       AiModel      @relation(fields: [modelId], references: [id])
+  ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([modelId])
+  @@index([skillId])
+  @@map("ai_request")
+}
+
+model MemoryDoc {
+  id          String   @id @default(uuid())
+  workspaceId String
+  title       String
+  type        String
+  content     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks    MemoryChunk[]
+
+  @@map("memory_doc")
+}
+
+model MemoryChunk {
+  id         String                         @id @default(uuid())
+  docId      String
+  content    String
+  embedding  Unsupported("vector(1536)")?
+  tokenCount Int
+  createdAt  DateTime                       @default(now())
+
+  doc MemoryDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+
+  @@map("memory_chunk")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 4: Billing
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Wallet {
+  id                  String   @id @default(uuid())
+  workspaceId         String   @unique
+  balance             BigInt   @default(0)
+  lowBalanceThreshold BigInt   @default(10000)
+  monthlyCap          BigInt?
+  updatedAt           DateTime @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  entries   LedgerEntry[]
+
+  @@map("wallet")
+}
+
+model LedgerEntry {
+  id             String       @id @default(uuid())
+  walletId       String
+  type           LedgerType
+  amount         BigInt
+  balanceAfter   BigInt
+  reason         LedgerReason
+  refType        String?
+  refId          String?
+  idempotencyKey String       @unique
+  createdAt      DateTime     @default(now())
+
+  wallet    Wallet     @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  aiRequest AiRequest?
+
+  @@index([walletId, createdAt])
+  @@map("ledger_entry")
+}
+
+model TokenPackage {
+  id          String   @id @default(uuid())
+  name        String
+  credits     BigInt
+  priceAmount Decimal
+  currency    String   @default("IDR")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  payments Payment[]
+
+  @@map("token_package")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  workspaceId     String
+  userId          String
+  packageId       String?
+  credits         BigInt
+  amount          Decimal
+  currency        String        @default("IDR")
+  provider        String        @default("xendit")
+  externalId      String        @unique
+  xenditInvoiceId String?
+  invoiceUrl      String?
+  channel         String?
+  status          PaymentStatus @default(pending)
+  paidAt          DateTime?
+  expiresAt       DateTime?
+  rawCallback     Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id])
+  tokenPackage TokenPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@map("payment")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 5: Platform
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Setting {
+  id          String   @id @default(uuid())
+  workspaceId String?
+  key         String
+  value       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, key])
+  @@map("setting")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  workspaceId String
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("audit_log")
+}
+
+model WebhookEvent {
+  id          String             @id @default(uuid())
+  source      String
+  eventType   String
+  externalId  String             @unique
+  payload     Json
+  status      WebhookEventStatus @default(received)
+  processedAt DateTime?
+  createdAt   DateTime           @default(now())
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String?
+
+  @@map("webhook_event")
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  workspaceId String
+  userId      String
+  type        String
+  title       String
+  body        String?
+  read        Boolean  @default(false)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 6: Auth & OAuth
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_token")
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("account")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Domain 7: Content Types
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ContentType {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  slug        String
+  description String?
+  fields      Json
+  icon        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, slug])
+  @@map("content_type")
+}

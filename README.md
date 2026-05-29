@@ -1,41 +1,77 @@
 # AIU CMS
 
-**AIU CMS** is an open, WordPress-like Content Management System with first-class,
-multi-provider **AI (LLM)** capabilities and a SaaS-style **token billing** model.
+AI-powered Content Management System with multi-provider LLM capabilities and SaaS-style token billing.
 
-It lets teams create, manage, and publish content while using multiple AI providers —
-**Google Gemini**, **Groq**, **Cerebras**, and a **custom Sumopod** endpoint — to draft,
-rewrite, translate, summarize, and optimize content. AI usage is metered in **tokens**,
-and users **top up** their balance through **[Xendit](https://www.xendit.co/)** payments.
+## Features
 
-> Status: **Blueprint / pre-implementation.** This repository currently contains the
-> full documentation set that defines the product, architecture, and operations. The
-> application code will follow in scoped increments.
+- **CMS**: Posts, pages, media, taxonomies, menus, comments with a rich TipTap editor
+- **AI**: Multi-provider AI (Gemini, Groq, Cerebras, Sumopod) for drafting, rewriting, translating, and summarizing content
+- **Billing**: Token-based usage metering with Xendit payment integration and wallet top-up
+- **Observability**: Structured logging (pino), Sentry error tracking, OpenTelemetry tracing, audit logs
+
+## Prerequisites
+
+- Node.js 22+
+- pnpm 9+
+- Docker / Docker Compose (for PostgreSQL, Redis, MinIO)
+
+## Getting Started
+
+```bash
+# Clone the repository
+git clone <repo-url> && cd aiu-cms
+
+# Install dependencies
+pnpm install
+
+# Set up environment variables
+cp .env.example .env
+# Edit .env with your values
+
+# Start infrastructure services
+docker compose -f infra/docker-compose.dev.yml up -d
+
+# Run database migrations
+pnpm db:migrate
+
+# Seed the database
+pnpm db:seed
+
+# Start the development server
+pnpm dev
+```
+
+## Available Scripts
+
+| Script | Description |
+|--------|-------------|
+| `pnpm dev` | Start the Next.js development server |
+| `pnpm build` | Build the web application for production |
+| `pnpm typecheck` | Run TypeScript type checking across all packages |
+| `pnpm lint` | Run linting across all packages |
+| `pnpm db:migrate` | Run Prisma database migrations |
+| `pnpm db:seed` | Seed the database with initial data |
+| `pnpm db:studio` | Open Prisma Studio for database inspection |
+
+## Architecture
+
+This is a monorepo managed with pnpm workspaces:
+
+```
+apps/
+  web/          Next.js 15 application (App Router, RSC, Server Actions)
+packages/
+  db/           Prisma schema, generated client, migrations
+  ai/           AI provider router, skills, token metering
+  billing/      Xendit client, webhook handler, wallet, alerts
+  ui/           Shared UI components (shadcn/ui)
+infra/          Docker Compose for local development services
+docs/           Detailed project documentation
+```
 
 ## Documentation
 
-Start here: **[`docs/README.md`](./docs/README.md)** — the documentation index.
-
-| Doc | Topic |
-|-----|-------|
-| [`docs/00-project-brief.md`](./docs/00-project-brief.md) | Problem, vision, personas, KPIs |
-| [`docs/01-masterplan.md`](./docs/01-masterplan.md) | Feature catalog, token economy, roadmap, ADRs, risks |
-| [`docs/02-architecture.md`](./docs/02-architecture.md) | System architecture, tech stack, security, observability |
-| [`docs/03-data-model.md`](./docs/03-data-model.md) | ERD, tables, indexes, retention |
-| [`docs/04-flows.md`](./docs/04-flows.md) | Sequence & state diagrams |
-| [`docs/05-use-cases.md`](./docs/05-use-cases.md) | Actors, use cases, user stories |
-| [`docs/06-skills.md`](./docs/06-skills.md) | AI skills catalog + team skill matrix |
-| [`docs/07-memory.md`](./docs/07-memory.md) | Memory & context layer (brand voice, RAG) |
-| [`docs/08-ai-providers.md`](./docs/08-ai-providers.md) | Provider abstraction, routing, token accounting |
-| [`docs/09-billing-xendit.md`](./docs/09-billing-xendit.md) | Wallet, ledger, Xendit integration |
-| [`docs/10-setup.md`](./docs/10-setup.md) | Local development setup |
-| [`docs/11-deployment.md`](./docs/11-deployment.md) | Production deployment & operations |
-
-## Tech stack (planned)
-
-Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS + shadcn/ui (dark/light) ·
-TipTap editor · PostgreSQL 16 + Prisma (+ pgvector) · Redis + BullMQ · Auth.js v5 (RBAC) ·
-Vercel AI SDK · Xendit · S3-compatible storage · pino + Sentry + OpenTelemetry.
+See [`docs/README.md`](./docs/README.md) for detailed documentation including architecture decisions, data model, deployment guides, and more.
 
 ## License
 
