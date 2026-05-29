@@ -23,6 +23,7 @@ import {
   Redo,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AiActionsMenu } from "./ai-actions-menu";
 
 interface EditorToolbarProps {
   editor: Editor | null;
@@ -182,6 +183,10 @@ export function EditorToolbar({ editor, onImageInsert }: EditorToolbarProps) {
       >
         <Redo className="h-4 w-4" />
       </ToolbarButton>
+
+      <Separator orientation="vertical" className="mx-1 h-6" />
+
+      <AiActionsMenu editor={editor} />
     </div>
   );
 }

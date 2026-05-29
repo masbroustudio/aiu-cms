@@ -5,7 +5,7 @@ import type {
   FallbackChain,
   ResolvedModel,
   SkillClass,
-} from "./types.js";
+} from "./types";
 
 // ─── Fallback Chains ──────────────────────────────────────────────────────────
 

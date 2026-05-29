@@ -1,6 +1,6 @@
 import { prisma } from "@aiu/db";
-import type { BalanceCheckResult, CreditCalculation, DebitResult } from "./types.js";
-import { estimateTokens } from "./token-estimator.js";
+import type { BalanceCheckResult, CreditCalculation, DebitResult } from "./types";
+import { estimateTokens } from "./token-estimator";
 
 /**
  * Checks whether the workspace wallet has sufficient balance for the estimated cost.

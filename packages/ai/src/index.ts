@@ -1,5 +1,5 @@
 // Provider abstraction
-export { createProviderModel } from "./providers.js";
+export { createProviderModel } from "./providers";
 
 // Model router with fallback and circuit breaker
 export {
@@ -11,7 +11,7 @@ export {
   shouldRetry,
   getRetryDelay,
   resetCircuitBreakers,
-} from "./router.js";
+} from "./router";
 
 // Token metering and wallet integration
 export {
@@ -19,13 +19,13 @@ export {
   calculateCredits,
   debitWallet,
   estimateCost,
-} from "./metering.js";
+} from "./metering";
 
 // Skill execution engine
-export { executeSkill } from "./skills.js";
+export { executeSkill } from "./skills";
 
 // Token estimation
-export { estimateTokens } from "./token-estimator.js";
+export { estimateTokens } from "./token-estimator";
 
 // Types
 export type {
@@ -41,4 +41,4 @@ export type {
   CreditCalculation,
   DebitResult,
   ResolvedModel,
-} from "./types.js";
+} from "./types";

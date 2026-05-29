@@ -7,8 +7,10 @@ import {
   Menu,
   MessageSquare,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AdminAiWrapper } from "@/components/ai/admin-ai-wrapper";
 import { auth } from "@/lib/auth";
 
 const navItems = [
@@ -19,6 +21,7 @@ const navItems = [
   { href: "/menus", label: "Menus", icon: Menu },
   { href: "/comments", label: "Comments", icon: MessageSquare },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/settings/ai", label: "AI", icon: Sparkles },
 ];
 
 export default async function AdminLayout({
@@ -64,6 +67,7 @@ export default async function AdminLayout({
                 {session.user.name || session.user.email}
               </span>
             )}
+            <AdminAiWrapper />
             <ThemeToggle />
             <div className="h-8 w-8 rounded-full bg-muted" aria-label="User avatar" />
           </div>

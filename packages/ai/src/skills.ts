@@ -1,6 +1,6 @@
 import { prisma } from "@aiu/db";
 import { streamText } from "ai";
-import { createProviderModel } from "./providers.js";
+import { createProviderModel } from "./providers";
 import {
   resolveModel,
   getFallbackChain,
@@ -10,10 +10,10 @@ import {
   shouldRetry,
   getRetryDelay,
   sleep,
-} from "./router.js";
-import { checkBalance, calculateCredits, debitWallet, estimateCost } from "./metering.js";
-import { estimateTokens } from "./token-estimator.js";
-import type { SkillInput, SkillClass, ResolvedModel } from "./types.js";
+} from "./router";
+import { checkBalance, calculateCredits, debitWallet, estimateCost } from "./metering";
+import { estimateTokens } from "./token-estimator";
+import type { SkillInput, SkillClass, ResolvedModel } from "./types";
 import type { AiProviderKey } from "@aiu/db";
 
 // ─── System Prompt ────────────────────────────────────────────────────────────

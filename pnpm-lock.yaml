@@ -121,6 +121,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: ^3.23.6
         version: 3.23.6
+      ai:
+        specifier: ^4.3.0
+        version: 4.3.19(react@19.2.6)(zod@3.25.76)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
